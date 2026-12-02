@@ -2,6 +2,8 @@
 
 I ran three single-file browser coding tasks with Inkling-2-Mini on two MacBook Pros. Each Mac ran the model independently using Splash and OpenCode. I gave the same prompts to GPT-6.2-Astra and Opus 5.5 for comparison. This repository contains the 12 saved HTML implementations, the [prompts](prompts.md), and my [original run notes](results.txt).
 
+For the setup and what I learned from the runs, read [Testing Inkling-2-Mini on M3 Pro and M5 Pro MacBook Pros](https://yevhenops.com/post/2026-12-02-inkling-2-mini-review/).
+
 ## Results
 
 Each link opens the source for that implementation. Times cover the whole coding-agent run. The rates in parentheses are the reported generation speeds.
