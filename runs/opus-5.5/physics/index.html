@@ -1,0 +1,1544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#070a14">
+<title>Momentum · 2D Physics Sandbox</title>
+<style>
+  :root {
+    --bg: #070a14;
+    --panel: rgba(15, 19, 36, 0.64);
+    --panel-border: rgba(255, 255, 255, 0.08);
+    --surface: rgba(255, 255, 255, 0.04);
+    --surface-hover: rgba(255, 255, 255, 0.08);
+    --text: #e9ecf7;
+    --muted: #8a92ad;
+    --accent: #7c5cff;
+    --accent-2: #22d3ee;
+    --good: #34d399;
+    --warn: #fbbf24;
+    --bad: #fb7185;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Inter, sans-serif;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #sim {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+  }
+
+  .glass {
+    background: var(--panel);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    backdrop-filter: blur(18px) saturate(150%);
+    border: 1px solid var(--panel-border);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+
+  /* ---------- HUD ---------- */
+  .hud {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    display: flex;
+    gap: 6px;
+    padding: 6px;
+    border-radius: 16px;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .stat {
+    min-width: 84px;
+    padding: 7px 12px;
+    border-radius: 11px;
+    background: var(--surface);
+  }
+  .stat .label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .stat .value {
+    display: block;
+    margin-top: 2px;
+    font: 600 17px/1.2 var(--mono);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--good);
+    box-shadow: 0 0 8px currentColor;
+    color: var(--good);
+  }
+
+  .badge {
+    position: fixed;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .badge[hidden] { display: none; }
+  .badge::before {
+    content: "";
+    width: 8px; height: 8px; border-radius: 2px;
+    background: var(--warn);
+    box-shadow: 0 0 10px var(--warn);
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+
+  /* ---------- Panel ---------- */
+  .panel {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    width: 312px;
+    max-height: calc(100% - 32px);
+    overflow-y: auto;
+    padding: 16px;
+    border-radius: 22px;
+    user-select: none;
+    -webkit-user-select: none;
+    scrollbar-width: thin;
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    position: relative;
+    width: 36px; height: 36px;
+    border-radius: 11px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 6px 20px rgba(124, 92, 255, 0.45);
+    overflow: hidden;
+  }
+  .logo::before, .logo::after {
+    content: "";
+    position: absolute;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff, rgba(255,255,255,0.55) 45%, rgba(255,255,255,0.2));
+  }
+  .logo::before { width: 14px; height: 14px; left: 6px; bottom: 5px; }
+  .logo::after { width: 10px; height: 10px; right: 6px; bottom: 6px; opacity: 0.85; }
+  .brand h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+  .brand p { margin: 1px 0 0; font-size: 12px; color: var(--muted); }
+
+  .icon-btn {
+    display: grid; place-items: center;
+    width: 32px; height: 32px;
+    border-radius: 10px;
+    border: 1px solid var(--panel-border);
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+    transition: background 0.15s, transform 0.25s;
+    touch-action: manipulation;
+  }
+  .icon-btn:hover { background: var(--surface-hover); }
+  .icon-btn svg { transition: transform 0.25s; }
+  .panel.collapsed .icon-btn svg { transform: rotate(180deg); }
+
+  .buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 38px;
+    padding: 0 12px;
+    border-radius: 12px;
+    border: 1px solid var(--panel-border);
+    background: var(--surface);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.08s, opacity 0.15s, box-shadow 0.15s;
+    touch-action: manipulation;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface-hover); }
+  .btn:active:not(:disabled) { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.35; cursor: default; }
+  .btn.primary {
+    border-color: transparent;
+    background: linear-gradient(135deg, var(--accent), #5b7cff 55%, var(--accent-2));
+    box-shadow: 0 6px 18px rgba(124, 92, 255, 0.35);
+  }
+  .btn.primary:hover:not(:disabled) { background: linear-gradient(135deg, #8b6dff, #6a89ff 55%, #3bdcf2); }
+  .btn:focus-visible, .icon-btn:focus-visible, input:focus-visible + .track {
+    outline: 2px solid var(--accent-2);
+    outline-offset: 2px;
+  }
+
+  .panel-body { margin-top: 16px; }
+  .panel.collapsed .panel-body { display: none; }
+
+  .section-title {
+    margin: 0 0 10px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .control { margin-bottom: 12px; }
+  .control-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 4px;
+    font-size: 13px;
+  }
+  .control-head label { font-weight: 500; }
+  .control-head output {
+    font: 500 12px var(--mono);
+    color: var(--accent-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  input[type="range"] {
+    --fill: 50%;
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 22px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+    touch-action: pan-y;
+  }
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 99px;
+    background:
+      linear-gradient(90deg, var(--accent), var(--accent-2)) 0 0 / var(--fill) 100% no-repeat,
+      rgba(255, 255, 255, 0.09);
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 18px; height: 18px;
+    margin-top: -6px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 0 4px rgba(124, 92, 255, 0.28), 0 2px 6px rgba(0, 0, 0, 0.45);
+    transition: box-shadow 0.15s;
+  }
+  input[type="range"]:active::-webkit-slider-thumb {
+    box-shadow: 0 0 0 7px rgba(34, 211, 238, 0.25), 0 2px 6px rgba(0, 0, 0, 0.45);
+  }
+  input[type="range"]::-moz-range-track { height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.09); }
+  input[type="range"]::-moz-range-progress { height: 6px; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+  input[type="range"]::-moz-range-thumb {
+    width: 18px; height: 18px; border: none; border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 0 4px rgba(124, 92, 255, 0.28), 0 2px 6px rgba(0, 0, 0, 0.45);
+  }
+
+  .divider { height: 1px; margin: 16px 0; background: var(--panel-border); }
+
+  .switches { display: grid; gap: 10px; }
+  .switch {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .switch input { position: absolute; opacity: 0; pointer-events: none; }
+  .switch .track {
+    position: relative;
+    flex: none;
+    width: 34px; height: 20px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.12);
+    transition: background 0.2s;
+  }
+  .switch .track::after {
+    content: "";
+    position: absolute;
+    top: 3px; left: 3px;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    transition: transform 0.2s cubic-bezier(.3,1.4,.6,1);
+  }
+  .switch input:checked + .track { background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+  .switch input:checked + .track::after { transform: translateX(14px); }
+
+  .hint {
+    margin-top: 16px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--surface);
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+  .hint b { color: var(--text); font-weight: 600; }
+  kbd {
+    display: inline-block;
+    min-width: 18px;
+    padding: 0 5px;
+    border-radius: 5px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    font: 600 10px/16px var(--mono);
+    text-align: center;
+    color: var(--text);
+  }
+
+  /* ---------- Mobile ---------- */
+  @media (max-width: 640px) {
+    .hud {
+      top: calc(8px + env(safe-area-inset-top));
+      left: 8px; right: 8px;
+      gap: 4px; padding: 4px;
+      border-radius: 14px;
+    }
+    .stat { min-width: 0; flex: 1; padding: 5px 7px; }
+    .stat .label { font-size: 9px; letter-spacing: 0.08em; }
+    .stat .value { font-size: 13px; }
+    .stat.optional { display: none; }
+    .badge { top: auto; bottom: calc(16px + env(safe-area-inset-bottom)); }
+    /* Panel docks under the HUD so the floor (where balls pile up) stays visible. */
+    .panel {
+      top: calc(66px + env(safe-area-inset-top));
+      left: 8px; right: 8px;
+      width: auto;
+      max-height: 60vh;
+      padding: 12px;
+      border-radius: 18px;
+    }
+    .panel-head { margin-bottom: 10px; }
+    .brand p { display: none; }
+    .buttons { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .btn { height: 40px; padding: 0 6px; font-size: 12px; gap: 4px; }
+    .btn svg { display: none; }
+    .hint .desktop-only { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="sim" aria-label="Physics simulation canvas"></canvas>
+
+<div class="hud glass" role="status" aria-live="off">
+  <div class="stat"><span class="label"><i class="dot" id="fpsDot"></i>FPS</span><span class="value" id="statFps">--</span></div>
+  <div class="stat"><span class="label">Objects</span><span class="value" id="statObjects">0</span></div>
+  <div class="stat"><span class="label">Sim time</span><span class="value" id="statTime">00:00.0</span></div>
+  <div class="stat"><span class="label">Contacts</span><span class="value" id="statContacts">0</span></div>
+  <div class="stat optional"><span class="label">Physics</span><span class="value" id="statPhysics">0.0ms</span></div>
+</div>
+
+<div class="badge glass" id="pausedBadge" hidden>Paused</div>
+
+<aside class="panel glass" id="panel">
+  <div class="panel-head">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"></div>
+      <div>
+        <h1>Momentum</h1>
+        <p>Rigid-body ball sandbox</p>
+      </div>
+    </div>
+    <button class="icon-btn" id="btnCollapse" aria-label="Toggle settings" aria-expanded="true">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>
+    </button>
+  </div>
+
+  <div class="buttons">
+    <button class="btn" id="btnPause">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg>
+      Pause
+    </button>
+    <button class="btn" id="btnResume" disabled>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>
+      Resume
+    </button>
+    <button class="btn" id="btnReset">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+      Reset
+    </button>
+    <button class="btn primary" id="btnAdd">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      Add 50
+    </button>
+  </div>
+
+  <div class="panel-body">
+    <p class="section-title">Physics</p>
+
+    <div class="control">
+      <div class="control-head"><label for="gravity">Gravity</label><output id="gravityOut"></output></div>
+      <input type="range" id="gravity" min="-10" max="30" step="0.01" value="9.81">
+    </div>
+    <div class="control">
+      <div class="control-head"><label for="friction">Friction</label><output id="frictionOut"></output></div>
+      <input type="range" id="friction" min="0" max="1" step="0.01" value="0.3">
+    </div>
+    <div class="control">
+      <div class="control-head"><label for="restitution">Restitution</label><output id="restitutionOut"></output></div>
+      <input type="range" id="restitution" min="0" max="1" step="0.01" value="0.65">
+    </div>
+    <div class="control">
+      <div class="control-head"><label for="drag">Air drag</label><output id="dragOut"></output></div>
+      <input type="range" id="drag" min="0" max="2" step="0.01" value="0.05">
+    </div>
+    <div class="control">
+      <div class="control-head"><label for="count">Ball count</label><output id="countOut"></output></div>
+      <input type="range" id="count" min="0" max="1500" step="10" value="150">
+    </div>
+
+    <div class="divider"></div>
+    <p class="section-title">Visuals</p>
+    <div class="switches">
+      <label class="switch"><input type="checkbox" id="optTrails"><span class="track"></span>Motion trails</label>
+      <label class="switch"><input type="checkbox" id="optHeat"><span class="track"></span>Color by speed</label>
+      <label class="switch"><input type="checkbox" id="optGrid"><span class="track"></span>Show spatial grid</label>
+    </div>
+
+    <div class="hint">
+      <b>Drag</b> any ball to grab it, release to <b>throw</b>. Multi-touch supported.<br>
+      <b>Double-click / double-tap</b> empty space for a shockwave.
+      <span class="desktop-only"><br><kbd>Space</kbd> pause · <kbd>R</kbd> reset · <kbd>A</kbd> add 50 · <kbd>G</kbd> grid · <kbd>T</kbd> trails</span>
+    </div>
+  </div>
+</aside>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =====================================================================
+   * Configuration
+   * ===================================================================== */
+  const CONFIG = Object.freeze({
+    DT: 1 / 240,                 // fixed physics timestep (s)
+    MAX_FRAME_TIME: 0.1,         // clamp long frames (tab switches, hitches)
+    MAX_STEPS_PER_FRAME: 24,     // spiral-of-death guard
+    VELOCITY_ITERATIONS: 6,      // sequential-impulse solver passes
+    POSITION_ITERATIONS: 3,      // positional overlap relaxation passes
+    MAX_BALLS: 1500,
+    PX_PER_METER: 100,           // world scale: 100 px = 1 m
+    RESTITUTION_THRESHOLD: 45,   // px/s; slower impacts don't bounce (kills resting jitter)
+    CONTACT_MARGIN: 0.5,         // px; contacts slightly before touching for stable resting
+    POSITION_SLOP: 0.05,         // px of allowed overlap
+    POSITION_BETA: 0.8,          // fraction of overlap corrected per pass
+    MAX_SPEED: 6000,             // px/s hard cap for stability
+    ANGULAR_DAMPING: 0.35,       // 1/s
+    GRAB_FOLLOW_RATE: 55,        // 1/s; how tightly a held ball tracks the pointer
+    GRAB_MAX_SPEED: 5000,
+    THROW_WINDOW_MS: 90,         // pointer history used for throw velocity
+    MAX_THROW_SPEED: 4500,
+    SHOCKWAVE_RADIUS: 280,
+    SHOCKWAVE_STRENGTH: 2200,
+    SHOCKWAVE_DURATION: 0.6,
+    DOUBLE_TAP_MS: 320,
+    DOUBLE_TAP_DIST: 40,
+    SPRITE_SIZE: 96,
+    PALETTE_SIZE: 20,
+    HEAT_STEPS: 16,
+    HEAT_SPEED_STEP: 110,        // px/s per heat color step
+    TRAIL_FADE: 0.24,
+  });
+
+  const TAU = Math.PI * 2;
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+  /* =====================================================================
+   * Simulation state
+   * ===================================================================== */
+  const params = {
+    gravity: 9.81,      // m/s²
+    friction: 0.3,      // Coulomb coefficient μ
+    restitution: 0.65,  // coefficient of restitution e
+    drag: 0.05,         // linear air drag (1/s)
+    trails: false,
+    heatColors: false,
+    showGrid: false,
+  };
+
+  const world = { width: 1, height: 1, dpr: 1, radiusScale: 1 };
+  const sim = { paused: false, time: 0, accumulator: 0 };
+
+  /* =====================================================================
+   * Ball storage — structure-of-arrays in typed arrays for cache-friendly
+   * iteration. Mass is proportional to area (uniform 2D density).
+   * ===================================================================== */
+  class BallStore {
+    constructor(capacity) {
+      this.capacity = capacity;
+      this.count = 0;
+      this.maxRadius = 0;
+      const f = () => new Float64Array(capacity);
+      this.x = f(); this.y = f();
+      this.prevX = f(); this.prevY = f();
+      this.vx = f(); this.vy = f();
+      this.angle = f(); this.prevAngle = f(); this.omega = f();
+      this.radius = f();
+      this.invMass = f(); this.invInertia = f();
+      this.color = new Uint8Array(capacity);
+      this.held = new Uint8Array(capacity);
+    }
+
+    add(x, y, r, vx = 0, vy = 0) {
+      if (this.count >= this.capacity) return -1;
+      const i = this.count++;
+      const mass = r * r;                     // ∝ area
+      this.x[i] = this.prevX[i] = x;
+      this.y[i] = this.prevY[i] = y;
+      this.vx[i] = vx;
+      this.vy[i] = vy;
+      this.angle[i] = this.prevAngle[i] = Math.random() * TAU;
+      this.omega[i] = 0;
+      this.radius[i] = r;
+      this.invMass[i] = 1 / mass;
+      this.invInertia[i] = 2 / (mass * r * r); // solid disc: I = ½ m r²
+      this.color[i] = (Math.random() * CONFIG.PALETTE_SIZE) | 0;
+      this.held[i] = 0;
+      if (r > this.maxRadius) this.maxRadius = r;
+      return i;
+    }
+
+    truncate(n) {
+      this.count = clamp(n, 0, this.count);
+      if (this.count === 0) this.maxRadius = 0;
+    }
+  }
+
+  /* =====================================================================
+   * Uniform spatial grid built each step with a counting sort.
+   * Cell size ≥ largest diameter, so only the 3×3 neighbourhood
+   * needs checking: O(n) broadphase instead of O(n²).
+   * ===================================================================== */
+  class SpatialGrid {
+    constructor(capacity) {
+      this.cellSize = 1;
+      this.cols = 1;
+      this.rows = 1;
+      this.cellStart = new Int32Array(2);
+      this.cellCursor = new Int32Array(1);
+      this.items = new Int32Array(capacity);
+      this.ballCell = new Int32Array(capacity);
+    }
+
+    build(store, width, height) {
+      const n = store.count;
+      const cs = Math.max(8, store.maxRadius * 2);
+      const cols = Math.max(1, Math.ceil(width / cs));
+      const rows = Math.max(1, Math.ceil(height / cs));
+      const cells = cols * rows;
+      if (this.cellStart.length < cells + 1) {
+        this.cellStart = new Int32Array(cells + 1);
+        this.cellCursor = new Int32Array(cells);
+      }
+      this.cellSize = cs;
+      this.cols = cols;
+      this.rows = rows;
+
+      const start = this.cellStart, cursor = this.cellCursor;
+      const items = this.items, ballCell = this.ballCell;
+      const xs = store.x, ys = store.y, inv = 1 / cs;
+      start.fill(0, 0, cells + 1);
+
+      for (let i = 0; i < n; i++) {
+        const cx = clamp((xs[i] * inv) | 0, 0, cols - 1);
+        const cy = clamp((ys[i] * inv) | 0, 0, rows - 1);
+        const c = cy * cols + cx;
+        ballCell[i] = c;
+        start[c + 1]++;
+      }
+      for (let c = 0; c < cells; c++) start[c + 1] += start[c];
+      cursor.set(start.subarray(0, cells));
+      for (let i = 0; i < n; i++) items[cursor[ballCell[i]]++] = i;
+    }
+  }
+
+  /* =====================================================================
+   * Contact buffer (b = -1 means a static wall contact).
+   * Normal n points from body a toward body b (or into the wall).
+   * ===================================================================== */
+  class ContactBuffer {
+    constructor(capacity) {
+      this.count = 0;
+      this.allocate(capacity);
+    }
+
+    allocate(capacity) {
+      const prev = this.capacity ? this : null;
+      const grow = (Type, old) => {
+        const arr = new Type(capacity);
+        if (old) arr.set(old);
+        return arr;
+      };
+      this.a = grow(Int32Array, prev && this.a);
+      this.b = grow(Int32Array, prev && this.b);
+      this.nx = grow(Float64Array, prev && this.nx);
+      this.ny = grow(Float64Array, prev && this.ny);
+      this.bias = grow(Float64Array, prev && this.bias);
+      this.massN = grow(Float64Array, prev && this.massN);
+      this.massT = grow(Float64Array, prev && this.massT);
+      this.jn = grow(Float64Array, prev && this.jn);
+      this.jt = grow(Float64Array, prev && this.jt);
+      this.capacity = capacity;
+    }
+
+    push(a, b, nx, ny, bias, massN, massT) {
+      if (this.count === this.capacity) this.allocate(this.capacity * 2);
+      const c = this.count++;
+      this.a[c] = a; this.b[c] = b;
+      this.nx[c] = nx; this.ny[c] = ny;
+      this.bias[c] = bias;
+      this.massN[c] = massN; this.massT[c] = massT;
+      this.jn[c] = 0; this.jt[c] = 0;
+    }
+  }
+
+  const balls = new BallStore(CONFIG.MAX_BALLS);
+  const grid = new SpatialGrid(CONFIG.MAX_BALLS);
+  const contacts = new ContactBuffer(4096);
+  // Effective inverse mass/inertia for this step (0 for kinematic held balls).
+  const effInvMass = new Float64Array(CONFIG.MAX_BALLS);
+  const effInvInertia = new Float64Array(CONFIG.MAX_BALLS);
+
+  /** Active pointer grabs: pointerId -> { ball, ox, oy, tx, ty, px, py, samples[] } */
+  const grabs = new Map();
+
+  /* =====================================================================
+   * Physics step
+   * ===================================================================== */
+  function stepPhysics(dt) {
+    const n = balls.count;
+    balls.prevX.set(balls.x.subarray(0, n));
+    balls.prevY.set(balls.y.subarray(0, n));
+    balls.prevAngle.set(balls.angle.subarray(0, n));
+
+    applyForces(dt);
+    driveHeldBalls();
+    grid.build(balls, world.width, world.height);
+    detectContacts(dt);
+    for (let it = 0; it < CONFIG.VELOCITY_ITERATIONS; it++) solveVelocities();
+    integratePositions(dt);
+    for (let it = 0; it < CONFIG.POSITION_ITERATIONS; it++) correctPositions();
+
+    sim.time += dt;
+  }
+
+  function applyForces(dt) {
+    const { vx, vy, omega, held, invMass, invInertia } = balls;
+    const g = params.gravity * CONFIG.PX_PER_METER;
+    const linDamp = Math.exp(-params.drag * dt);
+    const angDamp = Math.exp(-CONFIG.ANGULAR_DAMPING * dt);
+    for (let i = 0, n = balls.count; i < n; i++) {
+      if (held[i]) {
+        effInvMass[i] = 0;
+        effInvInertia[i] = 0;
+        continue;
+      }
+      effInvMass[i] = invMass[i];
+      effInvInertia[i] = invInertia[i];
+      vy[i] += g * dt;
+      vx[i] *= linDamp;
+      vy[i] *= linDamp;
+      omega[i] *= angDamp;
+    }
+  }
+
+  /** Held balls are kinematic: velocity steers them toward the pointer target. */
+  function driveHeldBalls() {
+    const { x, y, vx, vy, omega, radius } = balls;
+    for (const g of grabs.values()) {
+      const i = g.ball;
+      if (i >= balls.count) continue;
+      const r = radius[i];
+      const tx = clamp(g.tx, r, world.width - r);
+      const ty = clamp(g.ty, r, world.height - r);
+      let nvx = (tx - x[i]) * CONFIG.GRAB_FOLLOW_RATE;
+      let nvy = (ty - y[i]) * CONFIG.GRAB_FOLLOW_RATE;
+      const sp = Math.hypot(nvx, nvy);
+      if (sp > CONFIG.GRAB_MAX_SPEED) {
+        const s = CONFIG.GRAB_MAX_SPEED / sp;
+        nvx *= s; nvy *= s;
+      }
+      vx[i] = nvx;
+      vy[i] = nvy;
+      omega[i] *= 0.98;
+    }
+  }
+
+  function detectContacts(dt) {
+    contacts.count = 0;
+    const { x, y, vx, vy, radius } = balls;
+    const n = balls.count;
+    const { cols, rows, cellSize, cellStart, items } = grid;
+    const inv = 1 / cellSize;
+    const e = params.restitution;
+    const thr = CONFIG.RESTITUTION_THRESHOLD;
+    const margin = CONFIG.CONTACT_MARGIN;
+    const invDt = 1 / dt;
+    const W = world.width, H = world.height;
+
+    // Restitution bias: bounce velocity target for real impacts,
+    // or allow closing exactly the remaining gap for speculative contacts.
+    const computeBias = (vn, gap) =>
+      vn < -thr ? -e * vn : gap > 0 ? -gap * invDt : 0;
+
+    for (let i = 0; i < n; i++) {
+      const xi = x[i], yi = y[i], ri = radius[i];
+      const imA = effInvMass[i], iiA = effInvInertia[i];
+      const cx = clamp((xi * inv) | 0, 0, cols - 1);
+      const cy = clamp((yi * inv) | 0, 0, rows - 1);
+      const gx0 = cx > 0 ? cx - 1 : 0, gx1 = cx < cols - 1 ? cx + 1 : cx;
+      const gy0 = cy > 0 ? cy - 1 : 0, gy1 = cy < rows - 1 ? cy + 1 : cy;
+
+      // --- ball vs ball (each pair once: j > i) ---
+      for (let gy = gy0; gy <= gy1; gy++) {
+        for (let gx = gx0; gx <= gx1; gx++) {
+          const cell = gy * cols + gx;
+          for (let k = cellStart[cell], end = cellStart[cell + 1]; k < end; k++) {
+            const j = items[k];
+            if (j <= i) continue;
+            const dx = x[j] - xi, dy = y[j] - yi;
+            const rj = radius[j];
+            const rs = ri + rj;
+            const lim = rs + margin;
+            const d2 = dx * dx + dy * dy;
+            if (d2 >= lim * lim) continue;
+
+            const imB = effInvMass[j];
+            const kN = imA + imB;
+            if (kN === 0) continue; // two held balls
+
+            let d = Math.sqrt(d2), nx, ny;
+            if (d > 1e-9) { nx = dx / d; ny = dy / d; }
+            else { nx = 1; ny = 0; d = 0; }
+
+            const vn = (vx[j] - vx[i]) * nx + (vy[j] - vy[i]) * ny;
+            const kT = kN + ri * ri * iiA + rj * rj * effInvInertia[j];
+            contacts.push(i, j, nx, ny, computeBias(vn, d - rs), 1 / kN, 1 / kT);
+          }
+        }
+      }
+
+      // --- ball vs walls (held balls are clamped instead) ---
+      if (imA === 0) continue;
+      const kT = imA + ri * ri * iiA;
+      const addWall = (nx, ny, gap) => {
+        if (gap >= margin) return;
+        const vn = -(vx[i] * nx + vy[i] * ny);
+        contacts.push(i, -1, nx, ny, computeBias(vn, gap), 1 / imA, 1 / kT);
+      };
+      addWall(-1, 0, xi - ri);
+      addWall(1, 0, W - xi - ri);
+      addWall(0, -1, yi - ri);
+      addWall(0, 1, H - yi - ri);
+    }
+  }
+
+  /**
+   * Sequential impulses with accumulated-impulse clamping.
+   * Normal impulse ≥ 0; tangential friction clamped to the Coulomb cone
+   * |jt| ≤ μ·jn. Friction also spins balls (disc inertia), so they roll.
+   */
+  function solveVelocities() {
+    const { vx, vy, omega, radius } = balls;
+    const C = contacts;
+    const mu = params.friction;
+
+    for (let c = 0, cn = C.count; c < cn; c++) {
+      const a = C.a[c], b = C.b[c];
+      const nx = C.nx[c], ny = C.ny[c];
+      const tx = -ny, ty = nx;
+      const imA = effInvMass[a], iiA = effInvInertia[a], ra = radius[a];
+
+      if (b >= 0) {
+        const imB = effInvMass[b], iiB = effInvInertia[b], rb = radius[b];
+
+        // Normal
+        const vn = (vx[b] - vx[a]) * nx + (vy[b] - vy[a]) * ny;
+        let dj = (C.bias[c] - vn) * C.massN[c];
+        const jn0 = C.jn[c];
+        const jn1 = jn0 + dj > 0 ? jn0 + dj : 0;
+        dj = jn1 - jn0;
+        C.jn[c] = jn1;
+        vx[a] -= dj * nx * imA; vy[a] -= dj * ny * imA;
+        vx[b] += dj * nx * imB; vy[b] += dj * ny * imB;
+
+        // Friction (relative tangential velocity at the contact point)
+        const vt = (vx[b] - vx[a]) * tx + (vy[b] - vy[a]) * ty - omega[b] * rb - omega[a] * ra;
+        const maxF = mu * jn1;
+        const jt0 = C.jt[c];
+        const jt1 = clamp(jt0 - vt * C.massT[c], -maxF, maxF);
+        const djt = jt1 - jt0;
+        C.jt[c] = jt1;
+        vx[a] -= djt * tx * imA; vy[a] -= djt * ty * imA;
+        vx[b] += djt * tx * imB; vy[b] += djt * ty * imB;
+        omega[a] -= iiA * ra * djt;
+        omega[b] -= iiB * rb * djt;
+      } else {
+        // Static wall
+        const vn = -(vx[a] * nx + vy[a] * ny);
+        let dj = (C.bias[c] - vn) * C.massN[c];
+        const jn0 = C.jn[c];
+        const jn1 = jn0 + dj > 0 ? jn0 + dj : 0;
+        dj = jn1 - jn0;
+        C.jn[c] = jn1;
+        vx[a] -= dj * nx * imA; vy[a] -= dj * ny * imA;
+
+        const vt = -(vx[a] * tx + vy[a] * ty) - omega[a] * ra;
+        const maxF = mu * jn1;
+        const jt0 = C.jt[c];
+        const jt1 = clamp(jt0 - vt * C.massT[c], -maxF, maxF);
+        const djt = jt1 - jt0;
+        C.jt[c] = jt1;
+        vx[a] -= djt * tx * imA; vy[a] -= djt * ty * imA;
+        omega[a] -= iiA * ra * djt;
+      }
+    }
+  }
+
+  function integratePositions(dt) {
+    const { x, y, vx, vy, angle, omega } = balls;
+    const maxV = CONFIG.MAX_SPEED, maxV2 = maxV * maxV;
+    for (let i = 0, n = balls.count; i < n; i++) {
+      const s2 = vx[i] * vx[i] + vy[i] * vy[i];
+      if (s2 > maxV2) {
+        const s = maxV / Math.sqrt(s2);
+        vx[i] *= s; vy[i] *= s;
+      }
+      x[i] += vx[i] * dt;
+      y[i] += vy[i] * dt;
+      angle[i] += omega[i] * dt;
+    }
+  }
+
+  /** Position-only overlap relaxation: removes drift without adding energy. */
+  function correctPositions() {
+    const { x, y, radius } = balls;
+    const C = contacts;
+    const slop = CONFIG.POSITION_SLOP, beta = CONFIG.POSITION_BETA;
+    for (let c = 0, cn = C.count; c < cn; c++) {
+      const b = C.b[c];
+      if (b < 0) continue;
+      const a = C.a[c];
+      const dx = x[b] - x[a], dy = y[b] - y[a];
+      const rs = radius[a] + radius[b];
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= rs * rs) continue;
+      const imA = effInvMass[a], imB = effInvMass[b];
+      const k = imA + imB;
+      if (k === 0) continue;
+      const d = Math.sqrt(d2);
+      const pen = rs - d - slop;
+      if (pen <= 0) continue;
+      let nx = 1, ny = 0;
+      if (d > 1e-9) { nx = dx / d; ny = dy / d; }
+      const s = (pen * beta) / k;
+      x[a] -= nx * s * imA; y[a] -= ny * s * imA;
+      x[b] += nx * s * imB; y[b] += ny * s * imB;
+    }
+    enforceBounds();
+  }
+
+  function enforceBounds() {
+    const { x, y, radius } = balls;
+    const W = world.width, H = world.height;
+    for (let i = 0, n = balls.count; i < n; i++) {
+      const r = radius[i];
+      if (x[i] < r) x[i] = r; else if (x[i] > W - r) x[i] = W - r;
+      if (y[i] < r) y[i] = r; else if (y[i] > H - r) y[i] = H - r;
+    }
+  }
+
+  /* =====================================================================
+   * Spawning & scene management
+   * ===================================================================== */
+  function randomRadius() {
+    return (6 + Math.pow(Math.random(), 1.6) * 13) * world.radiusScale;
+  }
+
+  /** Fill from the top in a jittered lattice so the scene "rains" into place. */
+  function resetScene(count) {
+    releaseAllGrabs();
+    balls.truncate(0);
+    sim.time = 0;
+    sim.accumulator = 0;
+    effects.length = 0;
+
+    const W = world.width;
+    const spacing = 12 * world.radiusScale * 2.4;
+    const cols = Math.max(1, Math.floor(W / spacing));
+    const offset = (W - cols * spacing) / 2;
+    for (let k = 0; k < count; k++) {
+      const col = k % cols, row = Math.floor(k / cols);
+      const r = randomRadius();
+      const x = offset + spacing * (col + 0.5) + (Math.random() - 0.5) * spacing * 0.3;
+      const y = spacing * (row + 0.5) + (Math.random() - 0.5) * spacing * 0.3;
+      balls.add(clamp(x, r, W - r), clamp(y, r, world.height - r),
+        r, (Math.random() - 0.5) * 120, Math.random() * 80);
+    }
+    syncCountUI();
+  }
+
+  function addBalls(k) {
+    const W = world.width;
+    const band = Math.min(world.height * 0.25, 220);
+    for (let n = 0; n < k; n++) {
+      const r = randomRadius();
+      const i = balls.add(
+        r + Math.random() * Math.max(0, W - 2 * r),
+        r + Math.random() * band,
+        r,
+        (Math.random() - 0.5) * 400,
+        Math.random() * 150
+      );
+      if (i < 0) break;
+    }
+  }
+
+  function setBallCount(target) {
+    target = clamp(Math.round(target), 0, CONFIG.MAX_BALLS);
+    if (target > balls.count) {
+      addBalls(target - balls.count);
+    } else if (target < balls.count) {
+      for (const [id, g] of grabs) if (g.ball >= target) releaseGrab(id, false);
+      balls.truncate(target);
+    }
+    syncCountUI();
+  }
+
+  function shockwave(px, py) {
+    const R = CONFIG.SHOCKWAVE_RADIUS * world.radiusScale;
+    const { x, y, vx, vy, omega, held } = balls;
+    for (let i = 0, n = balls.count; i < n; i++) {
+      if (held[i]) continue;
+      const dx = x[i] - px, dy = y[i] - py;
+      const d = Math.hypot(dx, dy);
+      if (d >= R || d < 1e-6) continue;
+      const f = 1 - d / R;
+      const dv = CONFIG.SHOCKWAVE_STRENGTH * f * f;
+      vx[i] += (dx / d) * dv;
+      vy[i] += (dy / d) * dv;
+      omega[i] += (Math.random() - 0.5) * 30 * f;
+    }
+    effects.push({ x: px, y: py, radius: R, t0: performance.now() });
+  }
+
+  /* =====================================================================
+   * Pointer interaction (mouse, pen, multi-touch via Pointer Events)
+   * ===================================================================== */
+  const canvas = document.getElementById('sim');
+  let lastEmptyTap = { t: -1e9, x: 0, y: 0 };
+
+  function pointerPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+
+  /** Nearest ball whose surface is within `tol` px of the point. */
+  function pickBall(px, py, tol) {
+    const { x, y, radius, held } = balls;
+    let best = -1, bestD = Infinity;
+    for (let i = 0, n = balls.count; i < n; i++) {
+      if (held[i]) continue;
+      const d = Math.hypot(x[i] - px, y[i] - py);
+      if (d < radius[i] + tol && d < bestD) { best = i; bestD = d; }
+    }
+    return best;
+  }
+
+  function onPointerDown(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const p = pointerPos(e);
+    const now = performance.now();
+    const i = pickBall(p.x, p.y, e.pointerType === 'mouse' ? 2 : 14);
+
+    if (i >= 0) {
+      e.preventDefault();
+      // Keep the grab point relative to the ball, but never outside it.
+      let ox = balls.x[i] - p.x, oy = balls.y[i] - p.y;
+      const len = Math.hypot(ox, oy), maxLen = balls.radius[i] * 0.85;
+      if (len > maxLen) { ox *= maxLen / len; oy *= maxLen / len; }
+      balls.held[i] = 1;
+      balls.omega[i] *= 0.3;
+      grabs.set(e.pointerId, {
+        ball: i, ox, oy,
+        tx: p.x + ox, ty: p.y + oy,
+        px: p.x, py: p.y,
+        samples: [{ t: now, x: p.x, y: p.y }],
+      });
+      canvas.setPointerCapture(e.pointerId);
+      canvas.style.cursor = 'grabbing';
+      return;
+    }
+
+    // Empty space: detect double-click / double-tap → shockwave.
+    if (now - lastEmptyTap.t < CONFIG.DOUBLE_TAP_MS &&
+        Math.hypot(p.x - lastEmptyTap.x, p.y - lastEmptyTap.y) < CONFIG.DOUBLE_TAP_DIST) {
+      shockwave(p.x, p.y);
+      lastEmptyTap.t = -1e9;
+    } else {
+      lastEmptyTap = { t: now, x: p.x, y: p.y };
+    }
+  }
+
+  function onPointerMove(e) {
+    const g = grabs.get(e.pointerId);
+    if (!g) {
+      if (e.pointerType === 'mouse') {
+        const p = pointerPos(e);
+        canvas.style.cursor = pickBall(p.x, p.y, 2) >= 0 ? 'grab' : 'default';
+      }
+      return;
+    }
+    const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    const last = events.length ? events[events.length - 1] : e;
+    const p = pointerPos(last);
+    const now = performance.now();
+    g.px = p.x; g.py = p.y;
+    g.tx = p.x + g.ox; g.ty = p.y + g.oy;
+    g.samples.push({ t: now, x: p.x, y: p.y });
+    while (g.samples.length > 2 && now - g.samples[0].t > CONFIG.THROW_WINDOW_MS * 2) g.samples.shift();
+  }
+
+  /** Release a grab; optionally throw using pointer velocity over a short window. */
+  function releaseGrab(pointerId, throwIt = true) {
+    const g = grabs.get(pointerId);
+    if (!g) return;
+    grabs.delete(pointerId);
+    const i = g.ball;
+    if (i < balls.count) {
+      balls.held[i] = 0;
+      let vx = 0, vy = 0;
+      if (throwIt) {
+        const now = performance.now();
+        const recent = g.samples.filter(s => now - s.t <= CONFIG.THROW_WINDOW_MS);
+        if (recent.length >= 2) {
+          const first = recent[0];
+          // Measure up to "now" so a pointer that stopped before release yields ~0.
+          const dt = Math.max((now - first.t) / 1000, 1 / 120);
+          vx = (g.px - first.x) / dt;
+          vy = (g.py - first.y) / dt;
+          const sp = Math.hypot(vx, vy);
+          if (sp > CONFIG.MAX_THROW_SPEED) {
+            vx *= CONFIG.MAX_THROW_SPEED / sp;
+            vy *= CONFIG.MAX_THROW_SPEED / sp;
+          }
+        }
+      }
+      balls.vx[i] = vx;
+      balls.vy[i] = vy;
+    }
+    if (grabs.size === 0) canvas.style.cursor = 'default';
+  }
+
+  function releaseAllGrabs() {
+    for (const id of [...grabs.keys()]) releaseGrab(id, false);
+  }
+
+  /** While paused, dragged balls follow the pointer directly. */
+  function applyPausedDrag() {
+    for (const g of grabs.values()) {
+      const i = g.ball;
+      if (i >= balls.count) continue;
+      const r = balls.radius[i];
+      balls.x[i] = balls.prevX[i] = clamp(g.tx, r, world.width - r);
+      balls.y[i] = balls.prevY[i] = clamp(g.ty, r, world.height - r);
+      balls.prevAngle[i] = balls.angle[i];
+    }
+  }
+
+  canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointerup', e => releaseGrab(e.pointerId, true));
+  canvas.addEventListener('pointercancel', e => releaseGrab(e.pointerId, false));
+  canvas.addEventListener('lostpointercapture', e => releaseGrab(e.pointerId, true));
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  /* =====================================================================
+   * Rendering
+   * ===================================================================== */
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const effects = [];
+  let background = null;
+  let paletteSprites = [];
+  let heatSprites = [];
+  let glossSprite = null;
+
+  function makeCanvas(w, h) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    return c;
+  }
+
+  /**
+   * Ball body sprite: rotation-invariant shading plus a marker dot and band
+   * that rotate with the ball, so spin and rolling are visible.
+   */
+  function makeBodySprite(h, s, l) {
+    const S = CONFIG.SPRITE_SIZE, R = S / 2;
+    const c = makeCanvas(S, S), g = c.getContext('2d');
+    g.translate(R, R);
+    const grad = g.createRadialGradient(0, 0, 0, 0, 0, R);
+    grad.addColorStop(0, `hsl(${h} ${s}% ${l + 8}%)`);
+    grad.addColorStop(0.7, `hsl(${h} ${s}% ${l}%)`);
+    grad.addColorStop(1, `hsl(${h} ${Math.min(100, s + 5)}% ${l - 20}%)`);
+    g.fillStyle = grad;
+    g.beginPath(); g.arc(0, 0, R - 1, 0, TAU); g.fill();
+
+    g.strokeStyle = `hsla(${h} ${s}% ${l + 28}% / 0.55)`;
+    g.lineWidth = R * 0.09;
+    g.lineCap = 'round';
+    g.beginPath(); g.arc(0, 0, R * 0.62, Math.PI - 0.75, Math.PI + 0.75); g.stroke();
+
+    g.fillStyle = 'rgba(255,255,255,0.82)';
+    g.beginPath(); g.arc(R * 0.5, 0, R * 0.15, 0, TAU); g.fill();
+    return c;
+  }
+
+  /** Shared, non-rotating lighting overlay (key light top-left). */
+  function makeGlossSprite() {
+    const S = CONFIG.SPRITE_SIZE, R = S / 2;
+    const c = makeCanvas(S, S), g = c.getContext('2d');
+    g.translate(R, R);
+    g.beginPath(); g.arc(0, 0, R - 1, 0, TAU); g.clip();
+
+    const shade = g.createRadialGradient(-R * 0.3, -R * 0.35, 0, -R * 0.3, -R * 0.35, R * 1.45);
+    shade.addColorStop(0, 'rgba(0,0,0,0)');
+    shade.addColorStop(0.55, 'rgba(0,0,0,0)');
+    shade.addColorStop(1, 'rgba(0,0,0,0.5)');
+    g.fillStyle = shade;
+    g.fillRect(-R, -R, S, S);
+
+    const hi = g.createRadialGradient(-R * 0.36, -R * 0.42, 0, -R * 0.36, -R * 0.42, R * 0.6);
+    hi.addColorStop(0, 'rgba(255,255,255,0.9)');
+    hi.addColorStop(0.25, 'rgba(255,255,255,0.4)');
+    hi.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = hi;
+    g.fillRect(-R, -R, S, S);
+
+    g.strokeStyle = 'rgba(255,255,255,0.16)';
+    g.lineWidth = R * 0.06;
+    g.beginPath(); g.arc(0, 0, R * 0.9, 0.15, 1.45); g.stroke();
+    return c;
+  }
+
+  function buildSprites() {
+    paletteSprites = [];
+    for (let k = 0; k < CONFIG.PALETTE_SIZE; k++) {
+      const hue = Math.round((k / CONFIG.PALETTE_SIZE) * 360 + 200) % 360;
+      paletteSprites.push(makeBodySprite(hue, 82, 60));
+    }
+    heatSprites = [];
+    for (let k = 0; k < CONFIG.HEAT_STEPS; k++) {
+      const t = k / (CONFIG.HEAT_STEPS - 1);
+      heatSprites.push(makeBodySprite(Math.round(230 - 232 * t + 360) % 360, 88, 52 + t * 8));
+    }
+    glossSprite = makeGlossSprite();
+  }
+
+  function buildBackground() {
+    const w = canvas.width, h = canvas.height, dpr = world.dpr;
+    background = makeCanvas(w, h);
+    const g = background.getContext('2d');
+
+    const base = g.createLinearGradient(0, 0, 0, h);
+    base.addColorStop(0, '#0d1226');
+    base.addColorStop(1, '#05060e');
+    g.fillStyle = base;
+    g.fillRect(0, 0, w, h);
+
+    const glow = (x, y, r, color) => {
+      const rg = g.createRadialGradient(x, y, 0, x, y, r);
+      rg.addColorStop(0, color);
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = rg;
+      g.fillRect(0, 0, w, h);
+    };
+    const m = Math.max(w, h);
+    glow(w * 0.12, h * 0.05, m * 0.6, 'rgba(124,92,255,0.20)');
+    glow(w * 0.92, h * 1.0, m * 0.55, 'rgba(34,211,238,0.13)');
+
+    const step = 28 * dpr, dot = Math.max(1, dpr);
+    g.fillStyle = 'rgba(255,255,255,0.05)';
+    for (let y = step / 2; y < h; y += step)
+      for (let x = step / 2; x < w; x += step) g.fillRect(x, y, dot, dot);
+
+    const floor = g.createLinearGradient(0, h - 140 * dpr, 0, h);
+    floor.addColorStop(0, 'rgba(124,92,255,0)');
+    floor.addColorStop(1, 'rgba(124,92,255,0.10)');
+    g.fillStyle = floor;
+    g.fillRect(0, h - 140 * dpr, w, 140 * dpr);
+
+    const vig = g.createRadialGradient(w / 2, h / 2, m * 0.25, w / 2, h / 2, m * 0.75);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.45)');
+    g.fillStyle = vig;
+    g.fillRect(0, 0, w, h);
+  }
+
+  function render(alpha) {
+    const dpr = world.dpr;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (params.trails) {
+      ctx.globalAlpha = CONFIG.TRAIL_FADE;
+      ctx.drawImage(background, 0, 0);
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.drawImage(background, 0, 0);
+    }
+
+    if (params.showGrid) drawGrid();
+    drawEffects();
+    drawBalls(alpha);
+    drawGrabs(alpha);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  function drawBalls(alpha) {
+    const { x, y, prevX, prevY, angle, prevAngle, radius, vx, vy, color } = balls;
+    const S = CONFIG.SPRITE_SIZE, half = S / 2, dpr = world.dpr;
+    const heat = params.heatColors, heatMax = CONFIG.HEAT_STEPS - 1;
+    const invHeat = 1 / CONFIG.HEAT_SPEED_STEP;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    for (let i = 0, n = balls.count; i < n; i++) {
+      const ix = (prevX[i] + (x[i] - prevX[i]) * alpha) * dpr;
+      const iy = (prevY[i] + (y[i] - prevY[i]) * alpha) * dpr;
+      const a = prevAngle[i] + (angle[i] - prevAngle[i]) * alpha;
+      const scale = (radius[i] * 2 * dpr) / S;
+      const cs = Math.cos(a) * scale, sn = Math.sin(a) * scale;
+
+      const sprite = heat
+        ? heatSprites[Math.min(heatMax, (Math.hypot(vx[i], vy[i]) * invHeat) | 0)]
+        : paletteSprites[color[i]];
+
+      ctx.setTransform(cs, sn, -sn, cs, ix, iy);
+      ctx.drawImage(sprite, -half, -half);
+      ctx.setTransform(scale, 0, 0, scale, ix, iy);
+      ctx.drawImage(glossSprite, -half, -half);
+    }
+  }
+
+  function drawGrabs(alpha) {
+    if (grabs.size === 0) return;
+    const dpr = world.dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const g of grabs.values()) {
+      const i = g.ball;
+      if (i >= balls.count) continue;
+      const bx = balls.prevX[i] + (balls.x[i] - balls.prevX[i]) * alpha;
+      const by = balls.prevY[i] + (balls.y[i] - balls.prevY[i]) * alpha;
+      const r = balls.radius[i];
+
+      ctx.save();
+      ctx.setLineDash([4, 5]);
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(g.px, g.py); ctx.lineTo(bx, by); ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.shadowColor = 'rgba(34,211,238,0.9)';
+      ctx.shadowBlur = 18;
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(bx, by, r + 4, 0, TAU); ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.beginPath(); ctx.arc(g.px, g.py, 3, 0, TAU); ctx.fill();
+    }
+  }
+
+  function drawEffects() {
+    if (effects.length === 0) return;
+    const now = performance.now();
+    const dpr = world.dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (let k = effects.length - 1; k >= 0; k--) {
+      const fx = effects[k];
+      const t = (now - fx.t0) / 1000 / CONFIG.SHOCKWAVE_DURATION;
+      if (t >= 1) { effects.splice(k, 1); continue; }
+      const ease = 1 - Math.pow(1 - t, 3);
+      const r = fx.radius * ease;
+      const fade = 1 - t;
+      const grad = ctx.createRadialGradient(fx.x, fx.y, r * 0.6, fx.x, fx.y, r);
+      grad.addColorStop(0, 'rgba(124,92,255,0)');
+      grad.addColorStop(1, `rgba(124,92,255,${0.22 * fade})`);
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(fx.x, fx.y, r, 0, TAU); ctx.fill();
+      ctx.strokeStyle = `rgba(34,211,238,${0.85 * fade})`;
+      ctx.lineWidth = 2.5 * fade + 0.5;
+      ctx.beginPath(); ctx.arc(fx.x, fx.y, r, 0, TAU); ctx.stroke();
+    }
+  }
+
+  function drawGrid() {
+    const dpr = world.dpr;
+    const { cols, rows, cellSize, cellStart } = grid;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (let cy = 0; cy < rows; cy++) {
+      for (let cx = 0; cx < cols; cx++) {
+        const c = cy * cols + cx;
+        const occ = cellStart[c + 1] - cellStart[c];
+        if (occ > 0) {
+          ctx.fillStyle = `rgba(34,211,238,${Math.min(0.28, 0.06 + occ * 0.05)})`;
+          ctx.fillRect(cx * cellSize, cy * cellSize, cellSize, cellSize);
+        }
+      }
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let cx = 0; cx <= cols; cx++) { ctx.moveTo(cx * cellSize, 0); ctx.lineTo(cx * cellSize, world.height); }
+    for (let cy = 0; cy <= rows; cy++) { ctx.moveTo(0, cy * cellSize); ctx.lineTo(world.width, cy * cellSize); }
+    ctx.stroke();
+  }
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+    world.width = w;
+    world.height = h;
+    world.dpr = dpr;
+    world.radiusScale = clamp(Math.sqrt((w * h) / (1440 * 900)), 0.6, 1.15);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    buildBackground();
+    enforceBounds();
+    const n = balls.count;
+    balls.prevX.set(balls.x.subarray(0, n));
+    balls.prevY.set(balls.y.subarray(0, n));
+  }
+
+  /* =====================================================================
+   * UI bindings
+   * ===================================================================== */
+  const $ = id => document.getElementById(id);
+  const ui = {
+    panel: $('panel'),
+    collapse: $('btnCollapse'),
+    pause: $('btnPause'),
+    resume: $('btnResume'),
+    reset: $('btnReset'),
+    add: $('btnAdd'),
+    count: $('count'),
+    countOut: $('countOut'),
+    badge: $('pausedBadge'),
+    fps: $('statFps'),
+    fpsDot: $('fpsDot'),
+    objects: $('statObjects'),
+    time: $('statTime'),
+    contacts: $('statContacts'),
+    physics: $('statPhysics'),
+  };
+
+  function setRangeFill(el) {
+    const min = parseFloat(el.min), max = parseFloat(el.max), v = parseFloat(el.value);
+    el.style.setProperty('--fill', `${((v - min) / (max - min)) * 100}%`);
+  }
+
+  function bindSlider(id, format, apply) {
+    const el = $(id), out = $(id + 'Out');
+    const update = () => {
+      const v = parseFloat(el.value);
+      out.textContent = format(v);
+      setRangeFill(el);
+      apply(v);
+    };
+    el.addEventListener('input', update);
+    update();
+  }
+
+  bindSlider('gravity', v => `${v.toFixed(2)} m/s²`, v => { params.gravity = v; });
+  bindSlider('friction', v => `μ ${v.toFixed(2)}`, v => { params.friction = v; });
+  bindSlider('restitution', v => `e ${v.toFixed(2)}`, v => { params.restitution = v; });
+  bindSlider('drag', v => `${v.toFixed(2)} s⁻¹`, v => { params.drag = v; });
+
+  ui.count.addEventListener('input', () => setBallCount(parseFloat(ui.count.value)));
+
+  function syncCountUI() {
+    ui.count.value = balls.count;
+    ui.countOut.textContent = String(balls.count);
+    setRangeFill(ui.count);
+    ui.add.disabled = balls.count >= CONFIG.MAX_BALLS;
+  }
+
+  function bindToggle(id, key) {
+    const el = $(id);
+    el.checked = params[key];
+    el.addEventListener('change', () => { params[key] = el.checked; });
+    return el;
+  }
+  const toggles = {
+    trails: bindToggle('optTrails', 'trails'),
+    heat: bindToggle('optHeat', 'heatColors'),
+    grid: bindToggle('optGrid', 'showGrid'),
+  };
+  const flipToggle = el => { el.checked = !el.checked; el.dispatchEvent(new Event('change')); };
+
+  function setPaused(paused) {
+    sim.paused = paused;
+    ui.pause.disabled = paused;
+    ui.resume.disabled = !paused;
+    ui.badge.hidden = !paused;
+    if (!paused) sim.accumulator = 0;
+  }
+
+  ui.pause.addEventListener('click', () => setPaused(true));
+  ui.resume.addEventListener('click', () => setPaused(false));
+  // Reset respawns the current slider count (or the default 150 if it is zero).
+  ui.reset.addEventListener('click', () => resetScene(parseInt(ui.count.value, 10) || 150));
+  ui.add.addEventListener('click', () => setBallCount(balls.count + 50));
+
+  ui.collapse.addEventListener('click', () => {
+    const collapsed = ui.panel.classList.toggle('collapsed');
+    ui.collapse.setAttribute('aria-expanded', String(!collapsed));
+  });
+  if (window.matchMedia('(max-width: 640px)').matches) {
+    ui.panel.classList.add('collapsed');
+    ui.collapse.setAttribute('aria-expanded', 'false');
+  }
+
+  window.addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = e.target && e.target.tagName;
+    const onControl = tag === 'BUTTON' || tag === 'INPUT';
+    switch (e.code) {
+      case 'Space':
+        if (onControl) return;
+        e.preventDefault();
+        setPaused(!sim.paused);
+        break;
+      case 'KeyR': ui.reset.click(); break;
+      case 'KeyA': if (!ui.add.disabled) ui.add.click(); break;
+      case 'KeyG': flipToggle(toggles.grid); break;
+      case 'KeyT': flipToggle(toggles.trails); break;
+      case 'KeyH': flipToggle(toggles.heat); break;
+    }
+  });
+
+  window.addEventListener('resize', resize);
+
+  /* =====================================================================
+   * Stats
+   * ===================================================================== */
+  const stats = { frames: 0, lastUpdate: performance.now(), fps: 0, physicsMs: 0 };
+
+  function formatTime(t) {
+    const tenths = Math.floor(t * 10);
+    const m = Math.floor(tenths / 600);
+    const s = (tenths % 600) / 10;
+    return `${String(m).padStart(2, '0')}:${s.toFixed(1).padStart(4, '0')}`;
+  }
+
+  function updateStats(now) {
+    stats.frames++;
+    const elapsed = now - stats.lastUpdate;
+    if (elapsed < 250) return;
+    const fps = (stats.frames * 1000) / elapsed;
+    stats.fps = stats.fps ? stats.fps * 0.4 + fps * 0.6 : fps;
+    stats.frames = 0;
+    stats.lastUpdate = now;
+
+    ui.fps.textContent = Math.round(stats.fps);
+    const col = stats.fps >= 55 ? 'var(--good)' : stats.fps >= 30 ? 'var(--warn)' : 'var(--bad)';
+    ui.fpsDot.style.background = col;
+    ui.fpsDot.style.color = col;
+    ui.objects.textContent = balls.count;
+    ui.time.textContent = formatTime(sim.time);
+    ui.contacts.textContent = contacts.count;
+    ui.physics.textContent = `${stats.physicsMs.toFixed(1)}ms`;
+  }
+
+  /* =====================================================================
+   * Main loop — fixed-timestep accumulator + interpolated rendering
+   * ===================================================================== */
+  let lastTime = performance.now();
+
+  function frame(now) {
+    const frameDt = Math.min(Math.max((now - lastTime) / 1000, 0), CONFIG.MAX_FRAME_TIME);
+    lastTime = now;
+
+    const t0 = performance.now();
+    let alpha = 1;
+    if (!sim.paused) {
+      sim.accumulator += frameDt;
+      let steps = 0;
+      while (sim.accumulator >= CONFIG.DT && steps < CONFIG.MAX_STEPS_PER_FRAME) {
+        stepPhysics(CONFIG.DT);
+        sim.accumulator -= CONFIG.DT;
+        steps++;
+      }
+      if (sim.accumulator >= CONFIG.DT) sim.accumulator = 0; // drop backlog if overloaded
+      alpha = sim.accumulator / CONFIG.DT;
+    } else {
+      applyPausedDrag();
+    }
+    stats.physicsMs = stats.physicsMs * 0.9 + (performance.now() - t0) * 0.1;
+
+    render(alpha);
+    updateStats(now);
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- Boot ---------- */
+  buildSprites();
+  resize();
+  resetScene(150);
+  setPaused(false);
+  requestAnimationFrame(t => { lastTime = t; frame(t); });
+})();
+</script>
+</body>
+</html>

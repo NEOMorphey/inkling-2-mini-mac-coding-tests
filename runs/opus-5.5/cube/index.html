@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cube 3×3</title>
+<style>
+  :root{
+    --bg:#0a0d13;
+    --panel:#131925;
+    --panel2:#18202e;
+    --border:#232d3f;
+    --border2:#2e3a51;
+    --text:#e8ecf4;
+    --muted:#8792a8;
+    --accent:#7aa2ff;
+    --accent-strong:#5b82f5;
+    --good:#3ddc84;
+    --warn:#ffb547;
+    --bad:#ff6170;
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:
+      radial-gradient(1100px 700px at 25% 10%, #172240 0%, rgba(10,13,19,0) 60%),
+      radial-gradient(900px 600px at 90% 100%, #1a1631 0%, rgba(10,13,19,0) 60%),
+      var(--bg);
+    background-attachment:fixed;
+    color:var(--text);
+    font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .app{height:100vh;display:flex;flex-direction:column}
+
+  /* ---------- Header ---------- */
+  header{
+    display:flex;align-items:center;gap:14px;padding:12px 22px;
+    border-bottom:1px solid var(--border);
+    background:rgba(10,13,19,.65);
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  }
+  .logo{display:grid;grid-template-columns:repeat(3,8px);gap:2px;padding:4px;background:#050608;border-radius:6px}
+  .logo i{width:8px;height:8px;border-radius:2px;display:block}
+  .title h1{margin:0;font-size:17px;font-weight:700;letter-spacing:.01em}
+  .title p{margin:0;font-size:12px;color:var(--muted)}
+  .chip{
+    margin-left:auto;font-size:12px;color:var(--muted);
+    border:1px solid var(--border2);border-radius:999px;padding:5px 11px;white-space:nowrap
+  }
+  .chip b{color:var(--accent);font-weight:600}
+
+  /* ---------- Layout ---------- */
+  .layout{
+    flex:1;min-height:0;display:grid;
+    grid-template-columns:minmax(0,1fr) 384px;gap:18px;padding:18px;
+  }
+  .stage-wrap{
+    position:relative;min-height:380px;border-radius:20px;border:1px solid var(--border);
+    background:radial-gradient(circle at 50% 42%, #1d2840 0%, #101622 55%, #0b0f17 100%);
+    overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.35) inset;
+    transition:box-shadow .5s, border-color .5s;
+  }
+  .stage-wrap.celebrate{border-color:var(--good);box-shadow:0 0 0 2px rgba(61,220,132,.35), 0 0 80px rgba(61,220,132,.25) inset}
+  .stage{position:absolute;inset:0;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+  .stage.dragging{cursor:grabbing}
+  .hint{
+    position:absolute;left:0;right:0;bottom:12px;text-align:center;font-size:12px;color:var(--muted);
+    pointer-events:none;padding:0 16px
+  }
+  .mode-banner{
+    position:absolute;left:14px;top:14px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+    padding:6px 10px;border-radius:999px;background:rgba(122,162,255,.12);color:var(--accent);
+    border:1px solid rgba(122,162,255,.35);opacity:0;transition:opacity .25s;pointer-events:none
+  }
+  .mode-banner.show{opacity:1}
+  .toast{
+    position:absolute;left:50%;top:16px;transform:translate(-50%,-16px);opacity:0;
+    transition:opacity .3s, transform .3s;background:rgba(19,25,37,.95);border:1px solid var(--border2);
+    padding:9px 16px;border-radius:999px;pointer-events:none;font-weight:500;white-space:nowrap;
+    max-width:calc(100% - 32px);overflow:hidden;text-overflow:ellipsis;z-index:5
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  /* ---------- 3D cube ---------- */
+  .cube{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d}
+  .cubie{
+    position:absolute;width:var(--s);height:var(--s);
+    left:calc(var(--s) * -0.5);top:calc(var(--s) * -0.5);
+    transform-style:preserve-3d;
+  }
+  .face{
+    position:absolute;left:0;top:0;width:var(--s);height:var(--s);
+    background:#08090b;
+  }
+  .f0{transform:rotateY(90deg) translateZ(var(--h))}
+  .f1{transform:rotateY(-90deg) translateZ(var(--h))}
+  .f2{transform:rotateX(-90deg) translateZ(var(--h))}
+  .f3{transform:rotateX(90deg) translateZ(var(--h))}
+  .f4{transform:translateZ(var(--h))}
+  .f5{transform:rotateY(180deg) translateZ(var(--h))}
+  .face.outer{cursor:pointer}
+  .sticker{
+    position:absolute;inset:calc(var(--s) * 0.055);border-radius:calc(var(--s) * 0.13);
+    box-shadow:inset 0 0 0 1px rgba(0,0,0,.28), inset 0 calc(var(--s) * -0.07) calc(var(--s) * 0.14) rgba(0,0,0,.2);
+    transition:filter .15s;
+  }
+  .sticker::after{
+    content:"";position:absolute;inset:0;border-radius:inherit;
+    background:linear-gradient(140deg, rgba(255,255,255,.34) 0%, rgba(255,255,255,0) 45%);
+  }
+  .face.outer:hover .sticker{filter:brightness(1.14)}
+
+  /* ---------- Panel ---------- */
+  .panel{display:flex;flex-direction:column;gap:14px;overflow-y:auto;min-height:0;padding-right:2px}
+  .panel::-webkit-scrollbar{width:8px}
+  .panel::-webkit-scrollbar-thumb{background:var(--border2);border-radius:8px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:14px}
+  .card h3{margin:0 0 10px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:650}
+  .stats{display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:10px}
+  .stat{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:11px 12px;min-width:0}
+  .stat .label{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:650}
+  .stat .value{font-size:23px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px;white-space:nowrap}
+  .status{display:flex;align-items:center;gap:8px;margin-top:6px;font-weight:700;font-size:16px;white-space:nowrap}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--good);box-shadow:0 0 12px var(--good);flex:none}
+  .status.unsolved .dot{background:var(--warn);box-shadow:0 0 12px var(--warn)}
+  .status.busy .dot{background:var(--accent);box-shadow:0 0 12px var(--accent);animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.35}}
+  .status-sub{font-size:11.5px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  .controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .btn{
+    appearance:none;border:1px solid var(--border2);background:var(--panel2);color:var(--text);
+    font:inherit;font-weight:600;padding:11px 12px;border-radius:12px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;gap:8px;
+    transition:background .15s,border-color .15s,transform .08s,opacity .15s;
+  }
+  .btn:hover:not(:disabled){background:#1f2a3c;border-color:#3a4864}
+  .btn:active:not(:disabled){transform:translateY(1px)}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+  .btn:focus-visible,.pad button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .btn.primary{background:linear-gradient(180deg,var(--accent),var(--accent-strong));border-color:transparent;color:#071022}
+  .btn.primary:hover:not(:disabled){background:linear-gradient(180deg,#8fb1ff,#6a8ffa)}
+  .btn.success{background:rgba(61,220,132,.12);border-color:rgba(61,220,132,.45);color:#8df0b8}
+  .btn.success:hover:not(:disabled){background:rgba(61,220,132,.2);border-color:rgba(61,220,132,.7)}
+  .btn.danger{color:#ff9aa4}
+  .btn svg{width:16px;height:16px;flex:none}
+
+  .pad{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+  .pad button{
+    appearance:none;font:inherit;font-weight:700;font-size:13px;padding:8px 0;border-radius:9px;cursor:pointer;
+    background:#0f141e;color:var(--text);border:1px solid var(--border);transition:background .12s,border-color .12s
+  }
+  .pad button:hover:not(:disabled){background:#1a2333;border-color:var(--border2)}
+  .pad button:disabled{opacity:.4;cursor:not-allowed}
+  .pad button.prime{color:#b9c7e6}
+
+  .speed{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:12px;color:var(--muted)}
+  .speed input{flex:1;accent-color:var(--accent)}
+  .speed output{min-width:38px;text-align:right;color:var(--text);font-variant-numeric:tabular-nums}
+
+  .method{
+    display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;
+    background:rgba(122,162,255,.08);border:1px solid rgba(122,162,255,.25);font-size:12.5px;color:#c9d6f5
+  }
+  .method b{color:var(--accent)}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin-top:10px;font-size:12.5px}
+  .kv dt{color:var(--muted)}
+  .kv dd{margin:0;font-variant-numeric:tabular-nums}
+  .seq{
+    margin-top:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;
+    background:#0c1019;border:1px solid var(--border);border-radius:9px;padding:8px 10px;color:#cbd5ea;
+    max-height:84px;overflow-y:auto;word-spacing:3px;line-height:1.6
+  }
+  .seq-label{font-size:11px;color:var(--muted);margin-top:10px;text-transform:uppercase;letter-spacing:.08em}
+
+  .net{display:grid;grid-template-columns:repeat(4,max-content);gap:5px;justify-content:center;padding:4px 0}
+  .netface{display:grid;grid-template-columns:repeat(3,15px);grid-template-rows:repeat(3,15px);gap:2px;padding:3px;background:#05070a;border-radius:5px;position:relative}
+  .netface span{border-radius:3px;display:block}
+  .netface::after{
+    content:attr(data-face);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    font-size:10px;font-weight:800;color:rgba(0,0,0,.45);pointer-events:none
+  }
+
+  .keys{display:grid;grid-template-columns:auto 1fr;gap:7px 12px;font-size:12.5px;align-items:center}
+  .keys span{color:var(--muted)}
+  kbd{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;
+    background:#0d121b;border:1px solid var(--border2);border-bottom-width:2px;border-radius:6px;
+    padding:1px 6px;color:var(--text);white-space:nowrap
+  }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 980px){
+    .app{height:auto;min-height:100vh}
+    .layout{grid-template-columns:1fr;padding:12px;gap:12px}
+    .stage-wrap{height:62vh;min-height:340px}
+    .panel{overflow:visible}
+    .chip{display:none}
+  }
+  @media (max-width: 420px){
+    header{padding:10px 14px}
+    .stats{grid-template-columns:1fr 1fr}
+    .stats .stat:last-child{grid-column:1 / -1}
+    .stat .value{font-size:20px}
+    .netface{grid-template-columns:repeat(3,12px);grid-template-rows:repeat(3,12px)}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo" aria-hidden="true">
+      <i style="background:#f4f4ef"></i><i style="background:#e0302f"></i><i style="background:#00a65a"></i>
+      <i style="background:#ffd400"></i><i style="background:#f4f4ef"></i><i style="background:#1f6bff"></i>
+      <i style="background:#ff8a1f"></i><i style="background:#00a65a"></i><i style="background:#e0302f"></i>
+    </div>
+    <div class="title">
+      <h1>Cube 3×3</h1>
+      <p>Interactive 3D puzzle · CSS 3D transforms · vanilla JavaScript</p>
+    </div>
+    <div class="chip">Solve method: <b>move-history reversal</b></div>
+  </header>
+
+  <main class="layout">
+    <section class="stage-wrap" id="stageWrap">
+      <div class="stage" id="stage" aria-label="3D cube. Drag a sticker to turn a layer, drag the background to rotate the view.">
+        <div class="cube" id="cube"></div>
+      </div>
+      <div class="mode-banner" id="modeBanner">Scrambling…</div>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      <div class="hint">Drag a sticker to turn its layer · drag empty space (or Shift/right-drag) to orbit · double-click to reset view</div>
+    </section>
+
+    <aside class="panel">
+      <div class="stats">
+        <div class="stat">
+          <div class="label">Moves</div>
+          <div class="value" id="moves">0</div>
+        </div>
+        <div class="stat">
+          <div class="label">Time</div>
+          <div class="value" id="time">0:00.00</div>
+        </div>
+        <div class="stat">
+          <div class="label">State</div>
+          <div class="status" id="status" aria-live="polite"><span class="dot"></span><span id="statusText">Solved</span></div>
+          <div class="status-sub" id="statusSub">Ready — press Scramble</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Controls</h3>
+        <div class="controls">
+          <button class="btn primary" id="btnScramble" title="Scramble with 25 random moves">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="M4 4l5 5"/></svg>
+            Scramble
+          </button>
+          <button class="btn success" id="btnSolve" title="Solve by reversing the recorded move history">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+            Solve
+          </button>
+          <button class="btn" id="btnUndo" title="Undo last move (Ctrl/⌘+Z)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+            Undo
+          </button>
+          <button class="btn danger" id="btnReset" title="Reset to solved state">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            Reset
+          </button>
+        </div>
+        <label class="speed">Animation speed
+          <input type="range" id="speed" min="0.5" max="3" step="0.25" value="1">
+          <output id="speedOut">1.0×</output>
+        </label>
+      </div>
+
+      <div class="card">
+        <h3>Face turns</h3>
+        <div class="pad" id="pad"></div>
+      </div>
+
+      <div class="card">
+        <h3>Solver</h3>
+        <div class="method">
+          <div><b>Method: move-history reversal.</b> Every turn (scramble, keyboard, mouse) is recorded. Solve plays the inverse of each recorded move in reverse order, after cancelling redundant pairs (R R′ → nothing, R R → R2). It is not a search-based solver, and it always returns the cube to solved.</div>
+        </div>
+        <dl class="kv">
+          <dt>Recorded moves</dt><dd id="histCount">0</dd>
+          <dt>Last solve</dt><dd id="solveInfo">—</dd>
+        </dl>
+        <div class="seq-label">Last scramble</div>
+        <div class="seq" id="scrambleSeq">—</div>
+        <div class="seq-label">Last solution</div>
+        <div class="seq" id="solutionSeq">—</div>
+      </div>
+
+      <div class="card">
+        <h3>Internal state (net)</h3>
+        <div class="net" id="net"></div>
+      </div>
+
+      <div class="card">
+        <h3>Keyboard</h3>
+        <div class="keys">
+          <div><kbd>U</kbd> <kbd>D</kbd> <kbd>L</kbd> <kbd>R</kbd> <kbd>F</kbd> <kbd>B</kbd></div><span>Turn face clockwise</span>
+          <div><kbd>Shift</kbd> + key</div><span>Turn counter-clockwise</span>
+          <div><kbd>M</kbd> <kbd>E</kbd> <kbd>S</kbd></div><span>Middle slice turns</span>
+          <div><kbd>Ctrl/⌘</kbd>+<kbd>Z</kbd> · <kbd>⌫</kbd></div><span>Undo</span>
+          <div><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></div><span>Orbit view</span>
+        </div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // === MODEL START ===========================================================
+  // Coordinates follow CSS: +x = right, +y = down, +z = toward viewer.
+  // So U is the y = -1 layer, D is y = +1, R is x = +1, L is x = -1, F is z = +1, B is z = -1.
+  //
+  // R_axis^+ is the integer quarter-turn that equals CSS rotateX/Y/Z(90deg).
+  // A clockwise turn (as seen from outside) of the face on side s of an axis is R_axis^s.
+  // `sign` below is that s; slices follow their conventional reference face (M~L, E~D, S~F).
+  const MOVES = {
+    U: { axis: 1, layer: -1, sign: -1 },
+    D: { axis: 1, layer: 1, sign: 1 },
+    L: { axis: 0, layer: -1, sign: -1 },
+    R: { axis: 0, layer: 1, sign: 1 },
+    F: { axis: 2, layer: 1, sign: 1 },
+    B: { axis: 2, layer: -1, sign: -1 },
+    M: { axis: 0, layer: 0, sign: -1 },
+    E: { axis: 1, layer: 0, sign: 1 },
+    S: { axis: 2, layer: 0, sign: 1 }
+  };
+  // Local face index -> outward normal, and the face letter of that side in the solved cube.
+  const FACE_NORMALS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+  const FACE_LETTER = ['R', 'L', 'D', 'U', 'F', 'B'];
+
+  function rot90(axis, v) {
+    const x = v[0], y = v[1], z = v[2];
+    if (axis === 0) return [x, -z, y];
+    if (axis === 1) return [z, y, -x];
+    return [-y, x, z];
+  }
+  function rotQ(axis, q, v) {
+    const n = ((q % 4) + 4) % 4;
+    let r = v;
+    for (let i = 0; i < n; i++) r = rot90(axis, r);
+    return r;
+  }
+  function normalToFace(n) {
+    for (let i = 0; i < 6; i++) {
+      const f = FACE_NORMALS[i];
+      if (f[0] === n[0] && f[1] === n[1] && f[2] === n[2]) return FACE_LETTER[i];
+    }
+    return null;
+  }
+  // Position of a sticker inside the standard unfolded net (row-major 0..8).
+  function gridIndex(face, p) {
+    const x = p[0], y = p[1], z = p[2];
+    let r, c;
+    switch (face) {
+      case 'U': r = z + 1; c = x + 1; break;
+      case 'D': r = 1 - z; c = x + 1; break;
+      case 'F': r = y + 1; c = x + 1; break;
+      case 'B': r = y + 1; c = 1 - x; break;
+      case 'R': r = y + 1; c = 1 - z; break;
+      case 'L': r = y + 1; c = z + 1; break;
+    }
+    return r * 3 + c;
+  }
+
+  class CubeModel {
+    constructor() {
+      this.cubies = [];
+      for (let x = -1; x <= 1; x++)
+        for (let y = -1; y <= 1; y++)
+          for (let z = -1; z <= 1; z++) {
+            if (x === 0 && y === 0 && z === 0) continue; // hidden core: 26 cubies
+            const home = [x, y, z];
+            const stickers = FACE_NORMALS.map((n, i) =>
+              (n[0] * x + n[1] * y + n[2] * z) === 1 ? FACE_LETTER[i] : null);
+            this.cubies.push({ home, stickers, pos: null, cols: null });
+          }
+      this.reset();
+    }
+    reset() {
+      for (const c of this.cubies) {
+        c.pos = c.home.slice();
+        // cols[j] = world direction of the cubie's local axis j (orientation matrix columns)
+        c.cols = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+      }
+    }
+    // Applies a move to the state; returns indices of the cubies that turned.
+    apply(move) {
+      const info = MOVES[move.base];
+      const q = info.sign * move.amount;
+      const affected = [];
+      this.cubies.forEach((c, i) => {
+        if (c.pos[info.axis] === info.layer) {
+          c.pos = rotQ(info.axis, q, c.pos);
+          c.cols = c.cols.map(v => rotQ(info.axis, q, v));
+          affected.push(i);
+        }
+      });
+      return affected;
+    }
+    worldNormal(c, faceIdx) {
+      const j = faceIdx >> 1, s = (faceIdx & 1) ? -1 : 1, v = c.cols[j];
+      return [v[0] * s, v[1] * s, v[2] * s];
+    }
+    // Solved when every outward direction shows a single colour (orientation-independent).
+    isSolved() {
+      const seen = {};
+      for (const c of this.cubies) {
+        for (let i = 0; i < 6; i++) {
+          const col = c.stickers[i];
+          if (!col) continue;
+          const key = this.worldNormal(c, i).join(',');
+          if (seen[key] === undefined) seen[key] = col;
+          else if (seen[key] !== col) return false;
+        }
+      }
+      return true;
+    }
+    facelets() {
+      const out = { U: [], D: [], F: [], B: [], R: [], L: [] };
+      for (const c of this.cubies) {
+        for (let i = 0; i < 6; i++) {
+          const col = c.stickers[i];
+          if (!col) continue;
+          const face = normalToFace(this.worldNormal(c, i));
+          out[face][gridIndex(face, c.pos)] = col;
+        }
+      }
+      return out;
+    }
+  }
+
+  function parseMove(s) {
+    const m = /^([UDLRFBMES])(2|')?$/.exec(String(s).trim());
+    if (!m) return null;
+    return { base: m[1], amount: m[2] === "'" ? -1 : m[2] === '2' ? 2 : 1 };
+  }
+  function moveToString(m) {
+    return m.base + (m.amount === -1 ? "'" : m.amount === 2 ? '2' : '');
+  }
+  function invertMove(m) {
+    return { base: m.base, amount: m.amount === 2 ? 2 : -m.amount };
+  }
+  // Cancels/merges consecutive turns of the same layer (stack based, cascades).
+  function simplifyMoves(list) {
+    const st = [];
+    for (const m of list) {
+      const top = st[st.length - 1];
+      if (top && top.base === m.base) {
+        const q = (((top.amount + 4) % 4) + ((m.amount + 4) % 4)) % 4;
+        st.pop();
+        if (q === 1) st.push({ base: m.base, amount: 1 });
+        else if (q === 2) st.push({ base: m.base, amount: 2 });
+        else if (q === 3) st.push({ base: m.base, amount: -1 });
+      } else {
+        st.push({ base: m.base, amount: m.amount });
+      }
+    }
+    return st;
+  }
+  // Random-move scramble: no face repeated back-to-back, no "R L R"-style same-axis triples.
+  function randomScramble(n, rand) {
+    rand = rand || Math.random;
+    const faces = 'UDLRFB';
+    const axisOf = { U: 1, D: 1, L: 0, R: 0, F: 2, B: 2 };
+    const seq = [];
+    while (seq.length < n) {
+      const f = faces[Math.floor(rand() * 6)];
+      const a = seq[seq.length - 1], b = seq[seq.length - 2];
+      if (a && a.base === f) continue;
+      if (a && b && axisOf[a.base] === axisOf[f] && axisOf[b.base] === axisOf[f]) continue;
+      const r = Math.floor(rand() * 3);
+      seq.push({ base: f, amount: r === 0 ? 1 : r === 1 ? -1 : 2 });
+    }
+    return seq;
+  }
+  // === MODEL END =============================================================
+
+  if (typeof document === 'undefined') return;
+
+  // ---------------------------------------------------------------- constants
+  const COLORS = { U: '#f4f4ef', D: '#ffd400', F: '#00a65a', B: '#1f6bff', R: '#e0302f', L: '#ff8a1f' };
+  const SCRAMBLE_LENGTH = 25;
+  const DURATION = { user: 190, undo: 190, scramble: 65, solve: 140 };
+  const INITIAL_VIEW = () => m3mul(m3rotX(-26), m3rotY(-36));
+
+  const $ = sel => document.querySelector(sel);
+  const stage = $('#stage'), stageWrap = $('#stageWrap'), cubeEl = $('#cube');
+  const movesEl = $('#moves'), timeEl = $('#time'), statusEl = $('#status'), statusTextEl = $('#statusText');
+  const statusSubEl = $('#statusSub'), histCountEl = $('#histCount'), solveInfoEl = $('#solveInfo');
+  const scrambleSeqEl = $('#scrambleSeq'), solutionSeqEl = $('#solutionSeq'), modeBanner = $('#modeBanner');
+  const btnScramble = $('#btnScramble'), btnSolve = $('#btnSolve'), btnUndo = $('#btnUndo'), btnReset = $('#btnReset');
+  const speedInput = $('#speed'), speedOut = $('#speedOut'), toastEl = $('#toast'), padEl = $('#pad'), netEl = $('#net');
+
+  // ---------------------------------------------------------------- 3x3 matrices (view)
+  function m3mul(A, B) {
+    const R = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    for (let i = 0; i < 3; i++)
+      for (let j = 0; j < 3; j++)
+        R[i][j] = A[i][0] * B[0][j] + A[i][1] * B[1][j] + A[i][2] * B[2][j];
+    return R;
+  }
+  function m3rotX(deg) {
+    const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+    return [[1, 0, 0], [0, c, -s], [0, s, c]];
+  }
+  function m3rotY(deg) {
+    const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+    return [[c, 0, s], [0, 1, 0], [-s, 0, c]];
+  }
+  function orthonormalize(M) {
+    const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const r0 = norm(M[0]);
+    const d = dot(M[1], r0);
+    const r1 = norm([M[1][0] - d * r0[0], M[1][1] - d * r0[1], M[1][2] - d * r0[2]]);
+    const r2 = [r0[1] * r1[2] - r0[2] * r1[1], r0[2] * r1[0] - r0[0] * r1[2], r0[0] * r1[1] - r0[1] * r1[0]];
+    return [r0, r1, r2];
+  }
+
+  // ---------------------------------------------------------------- state
+  const model = new CubeModel();
+  let moveLog = [];          // [{move, src:'user'|'scramble'}]
+  const queue = [];          // pending actions
+  let current = null;        // running animation
+  let autoMode = null;       // 'scramble' | 'solve' | null
+  let solvedState = true;
+  let speed = 1;
+  let S = 60;                // cubie edge in px
+  let view = INITIAL_VIEW();
+  let timerRunning = false, timerStart = 0, timerElapsed = 0;
+
+  // ---------------------------------------------------------------- build DOM
+  const cubieEls = model.cubies.map((c, idx) => {
+    const el = document.createElement('div');
+    el.className = 'cubie';
+    for (let i = 0; i < 6; i++) {
+      const f = document.createElement('div');
+      f.className = 'face f' + i;
+      f.dataset.cubie = idx;
+      f.dataset.face = i;
+      if (c.stickers[i]) {
+        f.classList.add('outer');
+        const s = document.createElement('div');
+        s.className = 'sticker';
+        s.style.backgroundColor = COLORS[c.stickers[i]];
+        f.appendChild(s);
+      }
+      el.appendChild(f);
+    }
+    cubeEl.appendChild(el);
+    return el;
+  });
+
+  // Unfolded net:     U
+  //                 L F R B
+  //                   D
+  const NET_LAYOUT = { U: [2, 1], L: [1, 2], F: [2, 2], R: [3, 2], B: [4, 2], D: [2, 3] };
+  const netCells = {};
+  Object.keys(NET_LAYOUT).forEach(face => {
+    const fe = document.createElement('div');
+    fe.className = 'netface';
+    fe.dataset.face = face;
+    fe.style.gridColumn = NET_LAYOUT[face][0];
+    fe.style.gridRow = NET_LAYOUT[face][1];
+    netCells[face] = [];
+    for (let i = 0; i < 9; i++) {
+      const s = document.createElement('span');
+      fe.appendChild(s);
+      netCells[face].push(s);
+    }
+    netEl.appendChild(fe);
+  });
+
+  ['U', "U'", 'D', "D'", 'L', "L'", 'R', "R'", 'F', "F'", 'B', "B'", 'M', "M'", 'E', "E'", 'S', "S'"].forEach(t => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = t.replace("'", '′');
+    b.dataset.move = t;
+    if (t.includes("'")) b.classList.add('prime');
+    b.title = t.includes("'") ? `${t[0]} counter-clockwise` : `${t} clockwise`;
+    b.addEventListener('click', () => userMove(parseMove(t)));
+    padEl.appendChild(b);
+  });
+
+  // ---------------------------------------------------------------- rendering
+  function baseTransform(c) {
+    const a = c.cols[0], b = c.cols[1], d = c.cols[2], p = c.pos;
+    return `matrix3d(${a[0]},${a[1]},${a[2]},0,${b[0]},${b[1]},${b[2]},0,${d[0]},${d[1]},${d[2]},0,${p[0] * S},${p[1] * S},${p[2] * S},1)`;
+  }
+  function renderAll() {
+    model.cubies.forEach((c, i) => { cubieEls[i].style.transform = baseTransform(c); });
+  }
+  function applyView() {
+    const V = view;
+    cubeEl.style.transform =
+      `matrix3d(${V[0][0]},${V[1][0]},${V[2][0]},0,${V[0][1]},${V[1][1]},${V[2][1]},0,${V[0][2]},${V[1][2]},${V[2][2]},0,0,0,0,1)`;
+  }
+  function rotateView(dxDeg, dyDeg) {
+    view = orthonormalize(m3mul(m3mul(m3rotY(dxDeg), m3rotX(-dyDeg)), view));
+    applyView();
+  }
+  function updateNet() {
+    const f = model.facelets();
+    Object.keys(netCells).forEach(face => {
+      netCells[face].forEach((cell, i) => { cell.style.backgroundColor = COLORS[f[face][i]]; });
+    });
+  }
+  function resize() {
+    const r = stage.getBoundingClientRect();
+    S = Math.round(Math.max(34, Math.min(150, Math.min(r.width, r.height) / 6)));
+    cubeEl.style.setProperty('--s', S + 'px');
+    cubeEl.style.setProperty('--h', (S / 2) + 'px');
+    stage.style.perspective = (S * 15) + 'px';
+    if (!current) renderAll();
+  }
+
+  // ---------------------------------------------------------------- timer
+  function fmt(ms) {
+    const m = Math.floor(ms / 60000), s = Math.floor(ms / 1000) % 60, cs = Math.floor(ms / 10) % 100;
+    return `${m}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+  }
+  function tick() {
+    if (!timerRunning) return;
+    timeEl.textContent = fmt(performance.now() - timerStart);
+    requestAnimationFrame(tick);
+  }
+  function startTimer() {
+    timerElapsed = 0;
+    timerStart = performance.now();
+    timerRunning = true;
+    requestAnimationFrame(tick);
+  }
+  function stopTimer() {
+    if (timerRunning) timerElapsed = performance.now() - timerStart;
+    timerRunning = false;
+    timeEl.textContent = fmt(timerElapsed);
+  }
+  function clearTimer() {
+    timerRunning = false;
+    timerElapsed = 0;
+    timeEl.textContent = fmt(0);
+  }
+
+  // ---------------------------------------------------------------- UI
+  let toastTimer = 0;
+  function toast(msg, ms) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms || 2600);
+  }
+  function celebrate() {
+    stageWrap.classList.add('celebrate');
+    setTimeout(() => stageWrap.classList.remove('celebrate'), 1600);
+  }
+  function userMoveCount() {
+    let n = 0;
+    for (const h of moveLog) if (h.src === 'user') n++;
+    return n;
+  }
+  function updateUI() {
+    movesEl.textContent = userMoveCount();
+    histCountEl.textContent = moveLog.length;
+
+    statusEl.classList.remove('unsolved', 'busy');
+    if (autoMode) {
+      statusEl.classList.add('busy');
+      statusTextEl.textContent = autoMode === 'scramble' ? 'Scrambling' : 'Solving';
+      statusSubEl.textContent = autoMode === 'scramble' ? 'Applying random moves…' : 'Reversing move history…';
+    } else if (solvedState) {
+      statusTextEl.textContent = 'Solved';
+      statusSubEl.textContent = moveLog.length ? 'Nice work!' : 'Ready — press Scramble';
+    } else {
+      statusEl.classList.add('unsolved');
+      statusTextEl.textContent = 'Unsolved';
+      statusSubEl.textContent = timerRunning ? 'Timer running…' : 'Timer starts on first turn';
+    }
+
+    modeBanner.textContent = autoMode === 'scramble' ? 'Scrambling…' : 'Solving · history reversal';
+    modeBanner.classList.toggle('show', !!autoMode);
+
+    const pendingUser = queue.some(q => q.kind === 'move' && q.src === 'user');
+    btnScramble.disabled = !!autoMode;
+    btnSolve.disabled = !!autoMode || (solvedState && !current && queue.length === 0);
+    btnUndo.disabled = !!autoMode || (moveLog.length === 0 && !pendingUser);
+    padEl.querySelectorAll('button').forEach(b => { b.disabled = !!autoMode; });
+  }
+
+  // ---------------------------------------------------------------- move engine
+  function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+
+  function pump() {
+    if (current) return;
+    while (queue.length) {
+      const item = queue.shift();
+      if (item.kind === 'marker') { item.fn(); continue; }
+      if (item.kind === 'undo') {
+        const last = moveLog.pop();
+        if (!last) continue;
+        startMove(invertMove(last.move), 'undo');
+        return;
+      }
+      startMove(item.move, item.src);
+      return;
+    }
+    updateUI();
+  }
+
+  function startMove(move, src) {
+    const info = MOVES[move.base];
+    // The logical state is updated immediately; the animation then plays from the old
+    // pose to the new one: rotate(angle - target) * newBase, angle 0 -> target.
+    const affected = model.apply(move);
+    if (src === 'user' || src === 'scramble') moveLog.push({ move, src });
+    if (src === 'user' && !timerRunning) startTimer();
+
+    const target = 90 * info.sign * move.amount;
+    const fn = ['rotateX', 'rotateY', 'rotateZ'][info.axis];
+    const bases = affected.map(i => baseTransform(model.cubies[i]));
+    const dur = DURATION[src] * (Math.abs(move.amount) === 2 ? 1.45 : 1) / speed;
+    const t0 = performance.now();
+    current = { raf: 0 };
+    updateUI();
+
+    const frame = now => {
+      const t = Math.min(1, (now - t0) / dur);
+      const ang = target * (ease(t) - 1);
+      for (let k = 0; k < affected.length; k++) {
+        cubieEls[affected[k]].style.transform = t < 1 ? `${fn}(${ang}deg) ${bases[k]}` : bases[k];
+      }
+      if (t < 1) {
+        current.raf = requestAnimationFrame(frame);
+      } else {
+        current = null;
+        afterMove(src);
+        pump();
+      }
+    };
+    current.raf = requestAnimationFrame(frame);
+  }
+
+  function afterMove(src) {
+    solvedState = model.isSolved();
+    updateNet();
+    if (solvedState && timerRunning) {
+      stopTimer();
+      if (src === 'user' || src === 'undo') {
+        toast(`Solved in ${fmt(timerElapsed)} · ${userMoveCount()} moves`, 4000);
+        celebrate();
+      }
+    }
+    updateUI();
+  }
+
+  function cancelAll() {
+    if (current) cancelAnimationFrame(current.raf);
+    current = null;
+    queue.length = 0;
+    autoMode = null;
+  }
+  function hardReset() {
+    cancelAll();
+    model.reset();
+    moveLog = [];
+    clearTimer();
+    solvedState = true;
+    renderAll();
+    updateNet();
+  }
+
+  // ---------------------------------------------------------------- actions
+  function userMove(move) {
+    if (!move) return;
+    if (autoMode) { toast(autoMode === 'scramble' ? 'Wait for the scramble to finish' : 'Wait for the solve to finish'); return; }
+    queue.push({ kind: 'move', move, src: 'user' });
+    pump();
+    updateUI();
+  }
+
+  function scramble() {
+    if (autoMode) return;
+    hardReset();
+    const seq = randomScramble(SCRAMBLE_LENGTH);
+    scrambleSeqEl.textContent = seq.map(moveToString).join(' ');
+    autoMode = 'scramble';
+    seq.forEach(m => queue.push({ kind: 'move', move: m, src: 'scramble' }));
+    queue.push({
+      kind: 'marker',
+      fn: () => {
+        autoMode = null;
+        solvedState = model.isSolved();
+        updateUI();
+        toast(`Scrambled with ${seq.length} moves — the timer starts on your first turn`, 3200);
+      }
+    });
+    updateUI();
+    pump();
+  }
+
+  function solve() {
+    if (autoMode) return;
+    if (solvedState && !current && queue.length === 0) { toast('Already solved'); return; }
+    autoMode = 'solve';
+    stopTimer();
+    queue.push({
+      kind: 'marker',
+      fn: () => {
+        const recorded = moveLog.length;
+        const solution = simplifyMoves(moveLog.slice().reverse().map(h => invertMove(h.move)));
+        moveLog = [];
+        solutionSeqEl.textContent = solution.length ? solution.map(moveToString).join(' ') : '(no moves needed)';
+        solveInfoEl.textContent = `${recorded} recorded → ${solution.length} executed (history reversal)`;
+        queue.unshift(
+          ...solution.map(m => ({ kind: 'move', move: m, src: 'solve' })),
+          {
+            kind: 'marker',
+            fn: () => {
+              autoMode = null;
+              solvedState = model.isSolved();
+              updateNet();
+              updateUI();
+              toast(solvedState
+                ? `Solved by reversing ${recorded} recorded moves (${solution.length} turns)`
+                : 'Solve finished, but the state is not solved (unexpected)', 3500);
+              if (solvedState) celebrate();
+            }
+          }
+        );
+        updateUI();
+      }
+    });
+    updateUI();
+    pump();
+  }
+
+  function undo() {
+    if (autoMode) return;
+    const pendingUser = queue.some(q => q.kind === 'move' && q.src === 'user');
+    if (moveLog.length === 0 && !pendingUser) { toast('Nothing to undo'); return; }
+    queue.push({ kind: 'undo' });
+    pump();
+  }
+
+  function reset() {
+    hardReset();
+    scrambleSeqEl.textContent = '—';
+    solutionSeqEl.textContent = '—';
+    solveInfoEl.textContent = '—';
+    updateUI();
+    toast('Cube reset to solved state');
+  }
+
+  btnScramble.addEventListener('click', scramble);
+  btnSolve.addEventListener('click', solve);
+  btnUndo.addEventListener('click', undo);
+  btnReset.addEventListener('click', reset);
+  speedInput.addEventListener('input', () => {
+    speed = parseFloat(speedInput.value);
+    speedOut.textContent = speed.toFixed(speed % 1 ? 2 : 1).replace(/0$/, '') + '×';
+  });
+
+  // ---------------------------------------------------------------- keyboard
+  window.addEventListener('keydown', e => {
+    const tag = e.target && e.target.tagName;
+    if (tag === 'TEXTAREA' || (tag === 'INPUT' && e.target.type !== 'range')) return;
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); undo(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    switch (e.key) {
+      case 'ArrowLeft': e.preventDefault(); rotateView(-15, 0); return;
+      case 'ArrowRight': e.preventDefault(); rotateView(15, 0); return;
+      case 'ArrowUp': e.preventDefault(); rotateView(0, -15); return;
+      case 'ArrowDown': e.preventDefault(); rotateView(0, 15); return;
+      case 'Backspace': e.preventDefault(); undo(); return;
+    }
+    let letter = e.key && e.key.length === 1 ? e.key.toUpperCase() : '';
+    if (!MOVES[letter]) {
+      const m = /^Key([A-Z])$/.exec(e.code || '');
+      letter = m ? m[1] : '';
+    }
+    if (!MOVES[letter]) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    userMove({ base: letter, amount: e.shiftKey ? -1 : 1 });
+  });
+
+  // ---------------------------------------------------------------- mouse / touch
+  let drag = null;
+
+  // Turn a drag on a sticker into a layer move: pick the in-plane world axis whose screen
+  // projection best matches the drag, then the rotation axis is (sticker normal × drag dir).
+  function moveFromDrag(cubieIdx, faceIdx, dx, dy) {
+    const c = model.cubies[cubieIdx];
+    const n = model.worldNormal(c, faceIdx);
+    const nAxis = n.findIndex(v => v !== 0);
+    const dl = Math.hypot(dx, dy);
+    let best = null;
+    for (let k = 0; k < 3; k++) {
+      if (k === nAxis) continue;
+      const px = view[0][k], py = view[1][k];
+      const len = Math.hypot(px, py);
+      if (len < 0.2) continue;
+      const cos = (dx * px + dy * py) / (len * dl);
+      if (!best || Math.abs(cos) > Math.abs(best.cos)) best = { k, cos };
+    }
+    if (!best) return null;
+    const d = [0, 0, 0];
+    d[best.k] = best.cos > 0 ? 1 : -1;
+    const a = [n[1] * d[2] - n[2] * d[1], n[2] * d[0] - n[0] * d[2], n[0] * d[1] - n[1] * d[0]];
+    const axis = a.findIndex(v => v !== 0);
+    if (axis < 0) return null;
+    const sigma = a[axis] > 0 ? 1 : -1;
+    const layer = c.pos[axis];
+    const base = Object.keys(MOVES).find(b => MOVES[b].axis === axis && MOVES[b].layer === layer);
+    if (!base) return null;
+    return { base, amount: sigma === MOVES[base].sign ? 1 : -1 };
+  }
+
+  stage.addEventListener('contextmenu', e => e.preventDefault());
+  stage.addEventListener('pointerdown', e => {
+    if (drag) return;
+    const face = e.target.closest && e.target.closest('.face.outer');
+    const faceMode = face && e.button === 0 && !e.shiftKey && !autoMode;
+    drag = {
+      id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY,
+      mode: faceMode ? 'face' : 'view',
+      cubie: faceMode ? +face.dataset.cubie : -1,
+      face: faceMode ? +face.dataset.face : -1,
+      done: false
+    };
+    try { stage.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+    if (drag.mode === 'view') stage.classList.add('dragging');
+    e.preventDefault();
+  });
+  stage.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (drag.mode === 'view') {
+      const dx = e.clientX - drag.lx, dy = e.clientY - drag.ly;
+      drag.lx = e.clientX; drag.ly = e.clientY;
+      rotateView(dx * 0.45, dy * 0.45);
+    } else if (!drag.done) {
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (Math.hypot(dx, dy) > Math.max(10, S * 0.18)) {
+        drag.done = true;
+        const mv = moveFromDrag(drag.cubie, drag.face, dx, dy);
+        if (mv) userMove(mv);
+      }
+    }
+  });
+  const endDrag = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag = null;
+    stage.classList.remove('dragging');
+  };
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+  stage.addEventListener('dblclick', () => { view = INITIAL_VIEW(); applyView(); });
+
+  // ---------------------------------------------------------------- init
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(stage);
+  else window.addEventListener('resize', resize);
+  resize();
+  applyView();
+  renderAll();
+  updateNet();
+  updateUI();
+})();
+</script>
+</body>
+</html>

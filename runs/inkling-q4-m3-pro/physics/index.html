@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Aether — 2D Physics Playground</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%236366f1'/%3E%3Cstop offset='.5' stop-color='%2322d3ee'/%3E%3Cstop offset='1' stop-color='%23f472b6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='14' cy='17' r='11' fill='url(%23g)'/%3E%3Ccircle cx='31' cy='12' r='5' fill='%2367e8f9'/%3E%3Ccircle cx='30' cy='31' r='6' fill='%23f9a8d4'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#05060f;
+    --panel:rgba(14,17,33,.74);
+    --border:rgba(255,255,255,.09);
+    --text:#eceef8;
+    --muted:#8d93ad;
+    --accent:#6366f1;
+    --cyan:#22d3ee;
+    --magenta:#f472b6;
+    --good:#4ade80;
+    --mid:#fbbf24;
+    --low:#f87171;
+    --radius:16px;
+    --shadow:0 24px 70px rgba(0,0,0,.55);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-user-select:none;user-select:none;
+    -webkit-tap-highlight-color:transparent;
+    touch-action:none;
+  }
+  #stage{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:default}
+
+  /* ---- ambient glow layers ---- */
+  .ambient{position:fixed;border-radius:50%;filter:blur(100px);pointer-events:none;z-index:0}
+  .ambient-a{width:52vmax;height:52vmax;top:-22vmax;left:-18vmax;background:radial-gradient(circle,rgba(99,102,241,.30),transparent 65%);animation:drift 26s ease-in-out infinite alternate}
+  .ambient-b{width:46vmax;height:46vmax;bottom:-20vmax;right:-14vmax;background:radial-gradient(circle,rgba(34,211,238,.20),transparent 65%);animation:drift 32s ease-in-out infinite alternate-reverse}
+  @keyframes drift{from{transform:translate(0,0) scale(1)}to{transform:translate(9vmax,6vmax) scale(1.15)}}
+  @media (prefers-reduced-motion:reduce){.ambient{animation:none}}
+
+  /* ---- brand ---- */
+  .brand{position:fixed;top:20px;left:24px;z-index:10;display:flex;align-items:center;gap:12px;pointer-events:none}
+  .brand svg{width:38px;height:38px;filter:drop-shadow(0 4px 14px rgba(99,102,241,.45))}
+  .brand .titles{display:flex;flex-direction:column;gap:1px}
+  .brand h1{
+    font-size:clamp(19px,2.4vw,28px);font-weight:800;letter-spacing:-.02em;line-height:1.05;
+    background:linear-gradient(100deg,#c7d2fe 5%,#67e8f9 48%,#f9a8d4 95%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .brand p{font-size:10px;letter-spacing:.3em;text-transform:uppercase;color:var(--muted);font-weight:700}
+
+  /* ---- top-right cluster (stats + sound) ---- */
+  .topbar{position:fixed;top:20px;right:22px;z-index:10;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+  .chips{display:flex;gap:8px}
+  .chip{
+    background:var(--panel);border:1px solid var(--border);border-radius:13px;
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    padding:7px 14px 8px;min-width:78px;text-align:center;box-shadow:var(--shadow);
+  }
+  .chip .k{display:block;font-size:8.5px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted);font-weight:800}
+  .chip .v{display:block;font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.01em;margin-top:2px;line-height:1.15}
+  .chip .v.good{color:var(--good)}.chip .v.mid{color:var(--mid)}.chip .v.low{color:var(--low)}
+
+  .icon-btn{
+    pointer-events:auto;width:38px;height:38px;border-radius:12px;padding:0;
+    display:flex;align-items:center;justify-content:center;color:#cfd4ea;
+    background:var(--panel);border:1px solid var(--border);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:var(--shadow);
+  }
+  .icon-btn:hover{color:#fff;background:rgba(255,255,255,.12)}
+  .icon-btn svg{width:17px;height:17px}
+
+  /* ---- control panel ---- */
+  .panel{
+    position:fixed;left:22px;bottom:22px;z-index:10;width:308px;
+    background:var(--panel);border:1px solid var(--border);border-radius:20px;
+    backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+    box-shadow:var(--shadow);padding:18px 18px 14px;
+    display:flex;flex-direction:column;gap:13px;
+  }
+  .panel h2{
+    font-size:9.5px;letter-spacing:.27em;text-transform:uppercase;color:var(--muted);font-weight:800;
+    display:flex;align-items:center;gap:10px;margin-top:2px
+  }
+  .panel h2::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--border),transparent)}
+  .ctl{display:flex;flex-direction:column;gap:6px}
+  .ctl .row{display:flex;justify-content:space-between;align-items:baseline}
+  .ctl label{font-size:12.5px;font-weight:650;color:#c9cde3;letter-spacing:.02em}
+  .ctl .val{
+    font-size:10.5px;font-weight:700;color:#67e8f9;background:rgba(34,211,238,.10);
+    border:1px solid rgba(34,211,238,.25);padding:2px 9px;border-radius:999px;font-variant-numeric:tabular-nums;white-space:nowrap
+  }
+
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:24px;background:transparent;cursor:pointer;--p:50%}
+  input[type=range]:focus{outline:none}
+  input[type=range]::-webkit-slider-runnable-track{
+    height:6px;border-radius:999px;
+    background:linear-gradient(90deg,#6366f1,#22d3ee) 0 0/var(--p) 100% no-repeat,rgba(255,255,255,.10)
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;width:17px;height:17px;border-radius:50%;
+    background:#fff;border:none;margin-top:-5.5px;
+    box-shadow:0 0 0 5px rgba(99,102,241,.22),0 2px 10px rgba(0,0,0,.55);
+    transition:transform .15s ease
+  }
+  input[type=range]:hover::-webkit-slider-thumb,input[type=range]:active::-webkit-slider-thumb{transform:scale(1.18)}
+  input[type=range]::-moz-range-track{height:6px;border-radius:999px;background:rgba(255,255,255,.10)}
+  input[type=range]::-moz-range-progress{height:6px;border-radius:999px;background:linear-gradient(90deg,#6366f1,#22d3ee)}
+  input[type=range]::-moz-range-thumb{width:17px;height:17px;border-radius:50%;background:#fff;border:none;box-shadow:0 0 0 5px rgba(99,102,241,.22),0 2px 10px rgba(0,0,0,.55)}
+
+  .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  button{
+    font-family:inherit;font-size:12px;font-weight:750;letter-spacing:.03em;color:var(--text);
+    background:rgba(255,255,255,.055);border:1px solid var(--border);border-radius:12px;
+    padding:11px 10px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;
+    transition:background .16s ease,transform .16s ease,border-color .16s ease,box-shadow .16s ease,filter .16s ease;
+  }
+  button:hover{background:rgba(255,255,255,.12);transform:translateY(-1px);border-color:rgba(255,255,255,.18)}
+  button:active{transform:translateY(0) scale(.965)}
+  button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+  button svg{width:14px;height:14px;flex:none}
+  button.primary{
+    grid-column:1/-1;color:#fff;border:none;
+    background:linear-gradient(135deg,#6366f1 0%,#0ea5e9 60%,#22d3ee 130%);
+    box-shadow:0 8px 24px rgba(79,99,241,.38);font-weight:800;letter-spacing:.05em
+  }
+  button.primary:hover{filter:brightness(1.12);box-shadow:0 10px 30px rgba(79,99,241,.5)}
+  button.primary svg{width:16px;height:16px}
+  button[aria-pressed="true"]{background:rgba(34,211,238,.16);border-color:rgba(34,211,238,.45);color:#a5f3fc}
+  .keys{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);text-align:center;font-weight:600}
+  kbd{font-family:inherit;border:1px solid rgba(255,255,255,.16);border-bottom-width:2px;border-radius:5px;padding:1px 5px;font-size:9px;color:#c9cde3;background:rgba(255,255,255,.06)}
+
+  .sheet-toggle{
+    display:none;width:100%;background:transparent;border:none;border-bottom:none;
+    padding:8px 0 4px;cursor:pointer;align-items:center;justify-content:center;gap:10px
+  }
+  .sheet-toggle .bar{width:46px;height:5px;border-radius:999px;background:rgba(255,255,255,.25)}
+  .sheet-toggle .chev{width:8px;height:8px;border-right:2px solid rgba(255,255,255,.5);border-bottom:2px solid rgba(255,255,255,.5);transform:rotate(45deg);transition:transform .3s ease}
+  .panel.collapsed .sheet-toggle .chev{transform:rotate(-135deg)}
+
+  /* ---- hint / paused pill / toast ---- */
+  .hint{
+    position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:5;
+    font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:700;
+    background:rgba(5,6,15,.55);border:1px solid var(--border);border-radius:999px;
+    padding:8px 18px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);pointer-events:none;white-space:nowrap
+  }
+  .paused-pill{
+    position:fixed;top:76px;left:50%;transform:translateX(-50%) scale(.9);z-index:10;
+    display:flex;align-items:center;gap:8px;font-size:10.5px;font-weight:800;letter-spacing:.26em;text-transform:uppercase;
+    color:#fcd34d;background:rgba(30,24,8,.72);border:1px solid rgba(251,191,36,.35);border-radius:999px;
+    padding:8px 18px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    opacity:0;pointer-events:none;transition:opacity .25s ease,transform .25s ease
+  }
+  .paused-pill.show{opacity:1;transform:translateX(-50%) scale(1)}
+  .paused-pill .dot{width:7px;height:7px;border-radius:50%;background:#fbbf24;animation:pulse 1.1s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(251,191,36,.5)}50%{opacity:.55;box-shadow:0 0 0 6px rgba(251,191,36,0)}}
+  .toast{
+    position:fixed;bottom:96px;left:50%;transform:translateX(-50%) translateY(12px);z-index:30;
+    background:rgba(16,22,44,.95);border:1px solid rgba(34,211,238,.32);color:#a5f3fc;
+    font-size:12px;font-weight:650;letter-spacing:.03em;padding:10px 20px;border-radius:13px;
+    box-shadow:0 14px 40px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .28s ease,transform .28s ease
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  @media (max-width:780px){
+    .brand{top:12px;left:14px}
+    .brand svg{width:28px;height:28px}
+    .brand h1{font-size:17px}
+    .brand p{display:none}
+    .topbar{top:12px;right:14px;gap:8px}
+    .chips{gap:5px;max-width:62vw;flex-wrap:wrap;justify-content:flex-end}
+    .chip{min-width:0;padding:5px 10px 6px;border-radius:11px}
+    .chip .v{font-size:13.5px}
+    .chip .k{font-size:7.5px}
+    .icon-btn{width:34px;height:34px}
+    .hint{display:none}
+    .sheet-toggle{display:flex}
+    .panel{left:10px;right:10px;bottom:10px;width:auto;display:grid;grid-template-columns:1fr 1fr;column-gap:16px;row-gap:11px;padding:2px 16px 14px;border-radius:18px;max-height:74vh;transition:max-height .3s ease}
+    .panel.collapsed{max-height:46px;overflow:hidden;padding-bottom:2px}
+    .panel.collapsed > :not(.sheet-toggle){display:none}
+    .panel .sheet-toggle{grid-column:1/-1;padding:7px 0 3px;background:none;border:none;width:100%;cursor:pointer;align-items:center;justify-content:center;gap:10px}
+    .panel h2,.panel .btns{grid-column:1/-1;margin-top:0}
+    .panel h2{margin-top:2px}
+    .panel .btns{grid-column:1/-1;grid-template-columns:1fr 1fr;gap:7px}
+    .panel .btns .primary{grid-column:auto}
+    .panel .ctl label{font-size:11.5px}
+    .panel .val{font-size:9.5px;padding:2px 7px}
+    .ctl{gap:4px}
+    .keys{display:none}
+    .paused-pill{top:66px}
+    .toast{bottom:auto;top:110px}
+  }
+</style>
+</head>
+<body>
+
+<div class="ambient ambient-a"></div>
+<div class="ambient ambient-b"></div>
+<canvas id="stage"></canvas>
+
+<header class="brand">
+  <svg viewBox="0 0 40 40" aria-hidden="true">
+    <defs>
+      <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#6366f1"/><stop offset=".5" stop-color="#22d3ee"/><stop offset="1" stop-color="#f472b6"/>
+      </linearGradient>
+    </defs>
+    <circle cx="15" cy="18" r="11" fill="url(#lg)"/>
+    <circle cx="31" cy="11" r="5.5" fill="#67e8f9"/>
+    <circle cx="30.5" cy="31.5" r="6.5" fill="#f9a8d4"/>
+  </svg>
+  <div class="titles">
+    <h1>Aether</h1>
+    <p>2D Physics Playground</p>
+  </div>
+</header>
+
+<div class="topbar">
+  <div class="chips">
+    <div class="chip"><span class="k">FPS</span><span class="v good" id="statFps">60</span></div>
+    <div class="chip"><span class="k">Objects</span><span class="v" id="statObjs">0</span></div>
+    <div class="chip"><span class="k">Sim Time</span><span class="v" id="statTime">0:00.0</span></div>
+  </div>
+  <button id="muteBtn" class="icon-btn" aria-label="Toggle sound" aria-pressed="false"></button>
+</div>
+
+<div class="paused-pill" id="pausedPill"><span class="dot"></span>Paused</div>
+
+<aside class="panel" id="panel" aria-label="Physics controls">
+  <button class="sheet-toggle" id="sheetToggle" aria-expanded="true" aria-label="Toggle physics controls">
+    <span class="bar"></span>
+    <span class="chev"></span>
+  </button>
+  <h2>Physics Tuning</h2>
+
+  <div class="ctl">
+    <div class="row"><label for="gravity">Gravity</label><span class="val" id="gravityVal">1500 px/s²</span></div>
+    <input type="range" id="gravity" min="-1200" max="2400" step="25" value="1500">
+  </div>
+
+  <div class="ctl">
+    <div class="row"><label for="friction">Friction</label><span class="val" id="frictionVal">0.25</span></div>
+    <input type="range" id="friction" min="0" max="2" step="0.01" value="0.25">
+  </div>
+
+  <div class="ctl">
+    <div class="row"><label for="restitution">Restitution</label><span class="val" id="restitutionVal">0.62</span></div>
+    <input type="range" id="restitution" min="0" max="0.98" step="0.01" value="0.62">
+  </div>
+
+  <div class="ctl">
+    <div class="row"><label for="ballCount">Balls</label><span class="val" id="ballCountVal">150</span></div>
+    <input type="range" id="ballCount" min="10" max="400" step="10" value="150">
+  </div>
+
+  <h2>Controls</h2>
+  <div class="btns">
+    <button id="btnPause" aria-label="Pause simulation">
+      <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4.2" height="15" rx="1.3"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.3"/></svg>
+      Pause
+    </button>
+    <button id="btnResume" aria-label="Resume simulation">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.4v13.2a.9.9 0 0 0 1.36.77l10.2-6.6a.9.9 0 0 0 0-1.54L9.36 4.63A.9.9 0 0 0 8 5.4z"/></svg>
+      Resume
+    </button>
+    <button id="btnReset" aria-label="Reset simulation">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 3.8v4.7h4.7"/></svg>
+      Reset
+    </button>
+    <button id="btnAdd50" class="primary" aria-label="Add 50 balls">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      Add 50 Balls
+    </button>
+  </div>
+  <div class="keys"><kbd>Space</kbd> pause · <kbd>R</kbd> reset · <kbd>A</kbd> +50</div>
+</aside>
+
+<div class="hint">Drag &amp; throw the balls · Space to pause</div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   Aether — 2D Physics Playground
+   Structure: Config → Audio → Sprites → State → Physics → Render → UI → Loop
+   ===================================================================== */
+
+/* ---------------- Config ---------------- */
+const CONFIG = {
+  fixedStep: 1 / 120,          // fixed physics timestep (s)
+  maxSubsteps: 8,              // cap per frame to avoid spiral of death
+  defaultBalls: 150,
+  minBalls: 10,
+  maxBalls: 400,
+  ballRadiusMin: 9,
+  ballRadiusMax: 24,
+  maxSpeed: 2400,              // px/s, clamped
+  maxThrowSpeed: 2400,         // clamped throw velocity
+  dragEpsilon: 1.5,            // min px moved before trail push
+  trailWindow: 75,   // ms of history kept for the streak
+  trailLength: 9,
+  trailLengthMobile: 5,
+  cellSize: 64,                // spatial grid cell (px)
+  impactRippleThreshold: 520,  // approach speed (px/s) triggering an impact ripple
+  maxRipples: 14,
+  gravity: 1500,
+  friction: 0.25,
+  restitution: 0.62,
+};
+const PALETTE = [188, 318, 45, 150, 265, 12, 210, 330, 96, 24];
+const TAU = Math.PI * 2;
+const SPRITE_FRAC = 0.36;      // fraction of sprite canvas occupied by ball body
+const isMobile = matchMedia('(pointer: coarse)').matches || innerWidth < 780;
+CONFIG.trailLength = isMobile ? CONFIG.trailLengthMobile : CONFIG.trailLength;
+
+/* ---------------- Canvas & state ---------------- */
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d', { alpha: false });
+let W = 0, H = 0, DPR = 1;
+let bgCache = null;
+
+let balls = [];
+let ripples = [];
+let simTime = 0;
+let running = true;
+let ballId = 0;
+let dragBall = null;
+let history = [];               // recent pointer samples for throw velocity
+let fpsSmooth = 60;
+let lastTime = performance.now();
+let accumulator = 0;
+let muted = false;
+let audioCtx = null;
+let lastPopAt = 0;
+
+// Read-only inspection handle (debugging / automated tests)
+window.__Aether = {
+  get balls() { return balls; },
+  get ripples() { return ripples; },
+  get simTime() { return simTime; },
+  get running() { return running; },
+  get fps() { return fpsSmooth; },
+};
+
+/* ---------------- Sprites (pre-rendered glow balls) ---------------- */
+const sprites = new Map();
+function getSprite(hue) {
+  let s = sprites.get(hue);
+  if (s) return s;
+  const S = 256, R = S / 2, cx = R, cy = R;
+  const body = S * SPRITE_FRAC;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+
+  // outer glow
+  let grad = g.createRadialGradient(cx, cy, body * 0.55, cx, cy, R);
+  grad.addColorStop(0, `hsla(${hue}, 92%, 62%, 0.34)`);
+  grad.addColorStop(0.55, `hsla(${hue}, 90%, 55%, 0.11)`);
+  grad.addColorStop(1, 'hsla(0, 0%, 0%, 0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, S, S);
+
+  // body
+  grad = g.createRadialGradient(cx - body * 0.32, cy - body * 0.36, body * 0.12, cx, cy, body);
+  grad.addColorStop(0.0, `hsl(${hue}, 95%, 84%)`);
+  grad.addColorStop(0.38, `hsl(${hue}, 86%, 62%)`);
+  grad.addColorStop(0.78, `hsl(${hue}, 80%, 45%)`);
+  grad.addColorStop(1.0, `hsl(${hue}, 74%, 30%)`);
+  g.fillStyle = grad;
+  g.beginPath(); g.arc(cx, cy, body, 0, TAU); g.fill();
+
+  // rim light
+  g.strokeStyle = `hsla(${hue}, 95%, 78%, 0.55)`;
+  g.lineWidth = S * 0.012;
+  g.beginPath(); g.arc(cx, cy, body - g.lineWidth / 2, 0, TAU); g.stroke();
+
+  // glossy highlight
+  grad = g.createRadialGradient(cx - body * 0.38, cy - body * 0.42, body * 0.02, cx - body * 0.38, cy - body * 0.42, body * 0.58);
+  grad.addColorStop(0, 'rgba(255,255,255,0.92)');
+  grad.addColorStop(0.45, 'rgba(255,255,255,0.28)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.beginPath(); g.arc(cx - body * 0.38, cy - body * 0.42, body * 0.58, 0, TAU); g.fill();
+
+  s = { canvas: c };
+  sprites.set(hue, s);
+  return s;
+}
+
+/* ---------------- Audio (tiny synth, no assets) ---------------- */
+function ensureAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* no audio */ }
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+function popSound(intensity, ballRadius) {
+  if (muted || !audioCtx || audioCtx.state !== 'running') return;
+  const now = performance.now();
+  if (now - lastPopAt < 50) return;
+  lastPopAt = now;
+  const t = audioCtx.currentTime;
+  const speed = Math.min(intensity, 1800);
+  const freq = Math.max(110, 400 - ballRadius * 9 + speed * 0.16);
+  const vol = Math.min(0.11, 0.028 + speed / 18000);
+  const o = audioCtx.createOscillator();
+  const gn = audioCtx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(freq, t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(60, freq * 0.52), t + 0.1);
+  gn.gain.setValueAtTime(vol, t);
+  gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+  o.connect(gn); gn.connect(audioCtx.destination);
+  o.start(t); o.stop(t + 0.15);
+}
+
+/* ---------------- Background (pre-rendered) ---------------- */
+function buildBackground() {
+  bgCache = document.createElement('canvas');
+  bgCache.width = Math.max(1, Math.round(W * DPR));
+  bgCache.height = Math.max(1, Math.round(H * DPR));
+  const g = bgCache.getContext('2d');
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  const base = g.createLinearGradient(0, 0, 0, H);
+  base.addColorStop(0, '#0b0e20');
+  base.addColorStop(0.55, '#070a18');
+  base.addColorStop(1, '#04050d');
+  g.fillStyle = base;
+  g.fillRect(0, 0, W, H);
+
+  // faint grid
+  g.strokeStyle = 'rgba(148, 163, 255, 0.05)';
+  g.lineWidth = 1;
+  const step = 56;
+  g.beginPath();
+  for (let x = step / 2; x < W; x += step) { g.moveTo(x, 0); g.lineTo(x, H); }
+  for (let y = step / 2; y < H; y += step) { g.moveTo(0, y); g.lineTo(W, y); }
+  g.stroke();
+
+  // ambient tints
+  let glow = g.createRadialGradient(W * 0.2, H * 0.1, 0, W * 0.2, H * 0.1, Math.max(W, H) * 0.72);
+  glow.addColorStop(0, 'rgba(99, 102, 241, 0.17)');
+  glow.addColorStop(1, 'rgba(99, 102, 241, 0)');
+  g.fillStyle = glow; g.fillRect(0, 0, W, H);
+
+  glow = g.createRadialGradient(W * 0.86, H * 0.92, 0, W * 0.86, H * 0.92, Math.max(W, H) * 0.6);
+  glow.addColorStop(0, 'rgba(34, 211, 238, 0.11)');
+  glow.addColorStop(1, 'rgba(34, 211, 238, 0)');
+  g.fillStyle = glow; g.fillRect(0, 0, W, H);
+
+  // vignette
+  const v = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.32, W / 2, H / 2, Math.max(W, H) * 0.74);
+  v.addColorStop(0, 'rgba(0,0,0,0)');
+  v.addColorStop(1, 'rgba(0,0,0,0.52)');
+  g.fillStyle = v; g.fillRect(0, 0, W, H);
+}
+
+/* ---------------- Geometry helpers ---------------- */
+function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+function rand(lo, hi) { return lo + Math.random() * (hi - lo); }
+
+/* ---------------- Ball management ---------------- */
+function spawnBall(justAdded) {
+  const r = rand(CONFIG.ballRadiusMin, CONFIG.ballRadiusMax);
+  const hue = PALETTE[Math.floor(Math.random() * PALETTE.length)];
+  const margin = r + 8;
+  const x = rand(margin, Math.max(margin + 1, W - margin));
+  const y = justAdded ? rand(r + 8, Math.max(r + 9, H * 0.34)) : rand(r, Math.max(r + 1, H * 0.62));
+  const vx = rand(-130, 130);
+  const vy = justAdded ? rand(-20, 40) : rand(-60, 60);
+  balls.push({
+    id: ballId++,
+    x, y, vx, vy, r, hue,
+    invM: 1 / (r * r),
+    scale: 1,
+    trail: [],
+  });
+}
+
+function spawnInitialBalls() {
+  balls = [];
+  ripples = [];
+  for (let i = 0; i < CONFIG.defaultBalls; i++) spawnBall(false);
+}
+
+function setBallCount(n) {
+  const want = clamp(Math.round(n), CONFIG.minBalls, CONFIG.maxBalls);
+  while (balls.length < want) spawnBall(true);
+  while (balls.length > want) {
+    const b = balls.pop();
+    if (b === dragBall) endDrag(true);
+  }
+}
+
+/* ---------------- Spatial grid ---------------- */
+let grid = new Map();
+function buildGrid() {
+  grid.clear();
+  const cs = CONFIG.cellSize;
+  for (const b of balls) {
+    const key = Math.floor(b.x / cs) + ':' + Math.floor(b.y / cs);
+    let arr = grid.get(key);
+    if (!arr) { arr = []; grid.set(key, arr); }
+    arr.push(b);
+  }
+}
+function* neighborBalls(b) {
+  const cs = CONFIG.cellSize;
+  const gx = Math.floor(b.x / cs), gy = Math.floor(b.y / cs);
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const arr = grid.get((gx + dx) + ':' + (gy + dy));
+      if (arr) for (const other of arr) yield other;
+    }
+  }
+}
+
+/* ---------------- Collision ---------------- */
+function collideWalls(b) {
+  const e = CONFIG.restitution;
+  if (b.x < b.r) {
+    b.x = b.r;
+    if (b.vx < 0) { const impact = -b.vx; b.vx = -b.vx * e; if (impact > 480) popSound(impact, b.r); b.vy *= 0.98; }
+  } else if (b.x > W - b.r) {
+    b.x = W - b.r;
+    if (b.vx > 0) { const impact = b.vx; b.vx = -b.vx * e; if (impact > 480) popSound(impact, b.r); b.vy *= 0.98; }
+  }
+  if (b.y < b.r) {
+    b.y = b.r;
+    if (b.vy < 0) { const impact = -b.vy; b.vy = -b.vy * e; if (impact > 520) popSound(impact, b.r); b.vx *= 0.98; }
+  } else if (b.y > H - b.r) {
+    b.y = H - b.r;
+    if (b.vy > 0) { const impact = b.vy; b.vy = -b.vy * e; if (impact > 520) popSound(impact, b.r); b.vx *= 0.985; }
+  }
+}
+
+function resolvePair(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const rr = a.r + b.r;
+  const d2 = dx * dx + dy * dy;
+  if (d2 >= rr * rr) return;
+  if (d2 < 0.0001) { // perfectly stacked — nudge apart
+    b.x += 0.5; a.x -= 0.5;
+    return;
+  }
+  const dist = Math.sqrt(d2);
+  const nx = dx / dist, ny = dy / dist;
+  const overlap = rr - dist;
+  const invMassSum = a.invM + b.invM;
+  const aShare = a.invM / invMassSum, bShare = b.invM / invMassSum;
+  a.x -= nx * overlap * aShare; a.y -= ny * overlap * aShare;
+  b.x += nx * overlap * bShare; b.y += ny * overlap * bShare;
+
+  const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
+  const velAlong = rvx * nx + rvy * ny;
+  if (velAlong >= 0) return; // separating
+
+  const e = CONFIG.restitution;
+  const j = -(1 + e) * velAlong / invMassSum;
+  a.vx -= j * a.invM * nx; a.vy -= j * a.invM * ny;
+  b.vx += j * b.invM * nx; b.vy += j * b.invM * ny;
+
+  // tangential friction (clamped stick-slip)
+  const rvx2 = b.vx - a.vx, rvy2 = b.vy - a.vy;
+  const tx = -ny, ty = nx;
+  const velAlongT = rvx2 * tx + rvy2 * ty;
+  const jt = -velAlongT / invMassSum;
+  const maxJt = (0.12 + CONFIG.friction * 0.25) * j;
+  const jtClamped = Math.abs(jt) > maxJt ? Math.sign(jt) * maxJt : jt;
+  a.vx -= jtClamped * a.invM * tx; a.vy -= jtClamped * a.invM * ty;
+  b.vx += jtClamped * b.invM * tx; b.vy += jtClamped * b.invM * ty;
+
+  const impact = -velAlong;
+  if (impact > CONFIG.impactRippleThreshold) {
+    spawnRipple((a.x + b.x) / 2, (a.y + b.y) / 2, Math.min(a.r, b.r), a.hue, impact);
+    popSound(impact, Math.min(a.r, b.r));
+  }
+}
+
+function spawnRipple(x, y, r, hue, impact) {
+  if (ripples.length >= CONFIG.maxRipples) ripples.shift();
+  ripples.push({ x, y, hue, r: r * 0.55, vr: 130 + impact * 0.22, alpha: 0.55, width: 2 });
+}
+
+/* ---------------- Physics step ---------------- */
+function stepPhysics(dt) {
+  simTime += dt;
+  const g = CONFIG.gravity, f = CONFIG.friction;
+  const maxSpeed = CONFIG.maxSpeed;
+  for (const b of balls) {
+    if (b === dragBall) continue; // pinned by pointer
+    b.vy += g * dt;
+    const damp = Math.exp(-f * dt);
+    b.vx *= damp; b.vy *= damp;
+    const sp2 = b.vx * b.vx + b.vy * b.vy;
+    if (sp2 > maxSpeed * maxSpeed) {
+      const s = maxSpeed / Math.sqrt(sp2);
+      b.vx *= s; b.vy *= s;
+    }
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+  }
+
+  buildGrid();
+
+  for (const b of balls) if (b !== dragBall) collideWalls(b);
+
+  for (let i = 0; i < balls.length; i++) {
+    const a = balls[i];
+    if (a === dragBall) continue;
+    for (const b of neighborBalls(a)) {
+      if (b.id <= a.id) continue;      // each pair exactly once; skip self
+      if (b === dragBall) continue;    // dragged ball is immovable
+      resolvePair(a, b);
+    }
+  }
+
+  for (const b of balls) if (b !== dragBall) collideWalls(b);
+}
+
+/* ---------------- Pointer interaction ---------------- */
+function toLocal(e) {
+  const rect = canvas.getBoundingClientRect();
+  return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+}
+function topmostBallAt(x, y) {
+  for (let i = balls.length - 1; i >= 0; i--) {
+    const b = balls[i];
+    const dx = x - b.x, dy = y - b.y;
+    if (dx * dx + dy * dy <= (b.r + 8) * (b.r + 8)) return b;
+  }
+  return null;
+}
+function pushHistory(x, y) {
+  const now = performance.now();
+  history.push({ x, y, t: now });
+  while (history.length && now - history[0].t > 140) history.shift();
+}
+function velocityFromHistory() {
+  if (history.length < 2) return { x: 0, y: 0 };
+  const a = history[0], b = history[history.length - 1];
+  const dt = (b.t - a.t) / 1000;
+  if (dt < 0.012) return { x: 0, y: 0 };
+  let vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt;
+  const sp = Math.hypot(vx, vy);
+  const max = CONFIG.maxThrowSpeed;
+  if (sp > max) { vx = vx / sp * max; vy = vy / sp * max; }
+  return { x: vx, y: vy };
+}
+
+function onPointerDown(e) {
+  ensureAudio();
+  const p = toLocal(e);
+  const hit = topmostBallAt(p.x, p.y);
+  if (hit) {
+    dragBall = hit;
+    hit.trail.length = 0;
+    history = [{ x: p.x, y: p.y, t: performance.now() }];
+    hit.vx = 0; hit.vy = 0;
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+    canvas.style.cursor = 'grabbing';
+    e.preventDefault();
+  }
+}
+
+function onPointerMove(e) {
+  const p = toLocal(e);
+  if (dragBall) {
+    dragBall.x = clamp(p.x, dragBall.r, W - dragBall.r);
+    dragBall.y = clamp(p.y, dragBall.r, H - dragBall.r);
+    pushHistory(p.x, p.y);
+    const v = velocityFromHistory();
+    dragBall.vx = v.x; dragBall.vy = v.y;
+  } else {
+    canvas.style.cursor = topmostBallAt(p.x, p.y) ? 'grab' : 'default';
+  }
+}
+
+function endDrag(force) {
+  if (!dragBall) return;
+  if (!force) {
+    const v = velocityFromHistory();
+    dragBall.vx = v.x; dragBall.vy = v.y;
+  } else {
+    dragBall.vx = 0; dragBall.vy = 0;
+  }
+  dragBall = null;
+  history = [];
+  canvas.style.cursor = 'default';
+}
+
+canvas.addEventListener('pointerdown', onPointerDown);
+canvas.addEventListener('pointermove', onPointerMove);
+canvas.addEventListener('pointerup', () => endDrag(false));
+canvas.addEventListener('pointercancel', () => endDrag(false));
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------------- Rendering ---------------- */
+function drawTrails() {
+  ctx.lineCap = 'round';
+  for (const b of balls) {
+    const sp2 = b.vx * b.vx + b.vy * b.vy;
+    if (sp2 < 900) continue; // skip slow balls
+    const n = b.trail.length;
+    if (n < 2) continue;
+    const oldest = b.trail[0], newest = b.trail[n - 1];
+    const len = Math.hypot(newest.x - oldest.x, newest.y - oldest.y);
+    if (len < 6) continue;
+    // soft wide streak
+    ctx.beginPath();
+    ctx.strokeStyle = `hsla(${b.hue}, 85%, 60%, 0.11)`;
+    ctx.lineWidth = b.r * 0.85;
+    ctx.moveTo(oldest.x, oldest.y);
+    ctx.lineTo(newest.x, newest.y);
+    ctx.stroke();
+    // brighter narrow core near the ball
+    const midK = Math.min(0.5, 4 / len);
+    const mx = newest.x + (oldest.x - newest.x) * midK;
+    const my = newest.y + (oldest.y - newest.y) * midK;
+    ctx.beginPath();
+    ctx.strokeStyle = `hsla(${b.hue}, 92%, 68%, 0.22)`;
+    ctx.lineWidth = b.r * 0.42;
+    ctx.moveTo(mx, my);
+    ctx.lineTo(newest.x, newest.y);
+    ctx.stroke();
+  }
+}
+
+function drawRipples(dt) {
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    const p = ripples[i];
+    p.r += p.vr * dt;
+    p.alpha -= dt * 2.7;
+    if (p.alpha <= 0 || p.r > 210) { ripples.splice(i, 1); continue; }
+    ctx.beginPath();
+    ctx.strokeStyle = `hsla(${p.hue}, 92%, 74%, ${p.alpha})`;
+    ctx.lineWidth = p.width + p.alpha * 1.6;
+    ctx.arc(p.x, p.y, p.r, 0, TAU);
+    ctx.stroke();
+  }
+}
+
+function drawBalls(dt) {
+  for (const b of balls) {
+    const target = b === dragBall ? 1.14 : 1;
+    b.scale += (target - b.scale) * Math.min(1, dt * 14);
+    const size = b.r / SPRITE_FRAC * b.scale;
+    const sp = getSprite(b.hue);
+    ctx.drawImage(sp.canvas, b.x - size / 2, b.y - size / 2, size, size);
+  }
+}
+
+function pushTrails() {
+  const now = performance.now();
+  for (const b of balls) {
+    if (b === dragBall) continue;
+    const sp2 = b.vx * b.vx + b.vy * b.vy;
+    if (sp2 < 900) { b.trail.length = 0; continue; }
+    while (b.trail.length && now - b.trail[0].t > CONFIG.trailWindow) b.trail.shift();
+    const last = b.trail[b.trail.length - 1];
+    if (!last || Math.hypot(b.x - last.x, b.y - last.y) > CONFIG.dragEpsilon) {
+      b.trail.push({ x: b.x, y: b.y, t: now });
+      if (b.trail.length > CONFIG.trailLength) b.trail.shift();
+    }
+  }
+}
+
+function render(dt) {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (bgCache) ctx.drawImage(bgCache, 0, 0, W, H);
+  drawTrails();
+  if (running) drawRipples(dt); else drawRipples(0);
+  drawBalls(dt);
+}
+
+/* ---------------- HUD ---------------- */
+const statFps = document.getElementById('statFps');
+const statObjs = document.getElementById('statObjs');
+const statTime = document.getElementById('statTime');
+let lastTimeDisplay = -1;
+
+function formatTime(t) {
+  const m = Math.floor(t / 60);
+  const s = Math.floor(t % 60);
+  const d = Math.floor((t * 10) % 10);
+  return `${m}:${String(s).padStart(2, '0')}.${d}`;
+}
+function updateHUD() {
+  const fps = Math.round(fpsSmooth);
+  statFps.textContent = fps;
+  statFps.classList.toggle('good', fps >= 50);
+  statFps.classList.toggle('mid', fps >= 30 && fps < 50);
+  statFps.classList.toggle('low', fps < 30);
+  statObjs.textContent = balls.length;
+  const t = Math.floor(simTime * 10);
+  if (t !== lastTimeDisplay) {
+    lastTimeDisplay = t;
+    statTime.textContent = formatTime(simTime);
+  }
+}
+
+/* ---------------- Toast ---------------- */
+const toast = document.getElementById('toast');
+let toastTimer = null;
+function showToast(msg) {
+  toast.textContent = msg;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 1900);
+}
+
+/* ---------------- UI wiring ---------------- */
+const gravityInput = document.getElementById('gravity');
+const frictionInput = document.getElementById('friction');
+const restitutionInput = document.getElementById('restitution');
+const ballCountInput = document.getElementById('ballCount');
+const gravityVal = document.getElementById('gravityVal');
+const frictionVal = document.getElementById('frictionVal');
+const restitutionVal = document.getElementById('restitutionVal');
+const ballCountVal = document.getElementById('ballCountVal');
+
+function syncSliderFill(el) {
+  const min = parseFloat(el.min), max = parseFloat(el.max), v = parseFloat(el.value);
+  el.style.setProperty('--p', (((v - min) / (max - min)) * 100).toFixed(2) + '%');
+}
+function bindSlider(input, el, format, onChange) {
+  const apply = () => {
+    const v = parseFloat(input.value);
+    el.textContent = format(v);
+    syncSliderFill(input);
+    onChange(v);
+  };
+  input.addEventListener('input', apply);
+  apply();
+}
+bindSlider(gravityInput, gravityVal, v => `${Math.round(v)} px/s²`, v => { CONFIG.gravity = v; });
+bindSlider(frictionInput, frictionVal, v => v.toFixed(2), v => { CONFIG.friction = v; });
+bindSlider(restitutionInput, restitutionVal, v => v.toFixed(2), v => { CONFIG.restitution = v; });
+bindSlider(ballCountInput, ballCountVal, v => `${Math.round(v)}`, v => { setBallCount(v); });
+
+const btnPause = document.getElementById('btnPause');
+const btnResume = document.getElementById('btnResume');
+const btnReset = document.getElementById('btnReset');
+const btnAdd50 = document.getElementById('btnAdd50');
+const panel = document.getElementById('panel');
+const sheetToggle = document.getElementById('sheetToggle');
+sheetToggle.addEventListener('click', () => {
+  const collapsed = panel.classList.toggle('collapsed');
+  sheetToggle.setAttribute('aria-expanded', String(!collapsed));
+});
+const isMobileLayout = matchMedia('(max-width: 780px)').matches;
+if (isMobileLayout) {
+  panel.classList.add('collapsed');
+  sheetToggle.setAttribute('aria-expanded', 'false');
+}
+
+const pausedPill = document.getElementById('pausedPill');
+const muteBtn = document.getElementById('muteBtn');
+
+const ICON_SOUND_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6.5 9H3v6h3.5L11 19z" fill="currentColor" stroke="none"/><path d="M15.5 8.7a4.7 4.7 0 0 1 0 6.6"/><path d="M18 6a8.4 8.4 0 0 1 0 12"/></svg>';
+const ICON_SOUND_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6.5 9H3v6h3.5L11 19z" fill="currentColor" stroke="none"/><path d="M16 9.5l5 5"/><path d="M21 9.5l-5 5"/></svg>';
+function renderMuteIcon() { muteBtn.innerHTML = muted ? ICON_SOUND_OFF : ICON_SOUND_ON; muteBtn.setAttribute('aria-pressed', String(muted)); }
+renderMuteIcon();
+
+muteBtn.addEventListener('click', () => {
+  muted = !muted;
+  renderMuteIcon();
+  if (!muted) ensureAudio();
+  showToast(muted ? 'Sound off' : 'Sound on');
+});
+
+function setRunning(r) {
+  if (r === running) return;
+  running = r;
+  if (r) { accumulator = 0; lastTime = performance.now(); }
+  btnPause.setAttribute('aria-pressed', String(!r));
+  btnResume.setAttribute('aria-pressed', String(r));
+  pausedPill.classList.toggle('show', !r);
+  if (!r) { // paused: freeze trails for a clean still frame
+    for (const b of balls) b.trail.length = 0;
+  }
+}
+
+btnPause.addEventListener('click', () => setRunning(false));
+btnResume.addEventListener('click', () => setRunning(true));
+btnReset.addEventListener('click', resetSimulation);
+
+btnAdd50.addEventListener('click', () => {
+  const want = Math.min(CONFIG.maxBalls, balls.length + 50);
+  if (balls.length >= CONFIG.maxBalls) {
+    showToast(`Ball limit reached (${CONFIG.maxBalls})`);
+    return;
+  }
+  const before = balls.length;
+  setBallCount(want);
+  ballCountInput.value = balls.length;
+  syncSliderFill(ballCountInput);
+  ballCountVal.textContent = balls.length;
+  showToast(`+${balls.length - before} balls (${balls.length} total)`);
+});
+
+function resetSimulation() {
+  if (dragBall) endDrag(true);
+  simTime = 0;
+  accumulator = 0;
+  ripples = [];
+  balls = [];
+  const count = parseInt(ballCountInput.value, 10) || CONFIG.defaultBalls;
+  CONFIG.defaultBalls = count; // remember what we spawn
+  for (let i = 0; i < count; i++) spawnBall(false);
+  showToast('Simulation reset');
+}
+
+window.addEventListener('keydown', (e) => {
+  const tag = (e.target && e.target.tagName) || '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    setRunning(!running);
+  } else if (e.key === 'r' || e.key === 'R') {
+    resetSimulation();
+  } else if (e.key === 'a' || e.key === 'A') {
+    btnAdd50.click();
+  }
+});
+
+/* ---------------- Sizing ---------------- */
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = Math.round(W * DPR);
+  canvas.height = Math.round(H * DPR);
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  buildBackground();
+  // keep balls inside the new bounds
+  for (const b of balls) {
+    b.x = clamp(b.x, b.r, W - b.r);
+    b.y = clamp(b.y, b.r, H - b.r);
+  }
+}
+window.addEventListener('resize', resize);
+
+/* ---------------- Main loop ---------------- */
+function frame(now) {
+  requestAnimationFrame(frame);
+  let dt = (now - lastTime) / 1000;
+  lastTime = now;
+  if (dt <= 0) dt = 0.0001;
+  dt = Math.min(dt, 0.1);
+  fpsSmooth = fpsSmooth * 0.92 + (1 / dt) * 0.08;
+
+  if (running) {
+    accumulator += dt;
+    let steps = 0;
+    while (accumulator >= CONFIG.fixedStep && steps < CONFIG.maxSubsteps) {
+      stepPhysics(CONFIG.fixedStep);
+      accumulator -= CONFIG.fixedStep;
+      steps++;
+    }
+    if (steps === CONFIG.maxSubsteps) accumulator = 0;
+    pushTrails();
+  }
+
+  render(dt);
+  updateHUD();
+}
+
+/* ---------------- Init ---------------- */
+resize();
+spawnInitialBalls();
+// eliminate immediate spawn overlaps with a few relaxation passes
+buildGrid();
+for (let i = 0; i < balls.length; i++) {
+  const a = balls[i];
+  for (const b of neighborBalls(a)) {
+    if (b.id <= a.id) continue;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const rr = a.r + b.r;
+    if (dx * dx + dy * dy < rr * rr) resolvePair(a, b);
+  }
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

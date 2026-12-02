@@ -1,0 +1,1101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#080c17">
+<title>Splash Lab — Interactive 2D Physics Sandbox</title>
+<style>
+  :root {
+    --bg: #080c17;
+    --text: #eceef6;
+    --muted: #8b93a8;
+    --panel-bg: rgba(13, 17, 32, 0.78);
+    --panel-border: rgba(255, 255, 255, 0.09);
+    --card-bg: rgba(255, 255, 255, 0.045);
+    --accent: #7c5cff;
+    --accent-2: #22d3ee;
+    --accent-grad: linear-gradient(135deg, #7c5cff 0%, #22d3ee 100%);
+    --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.55), 0 4px 16px rgba(0, 0, 0, 0.4);
+    --radius: 20px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(1100px 700px at 78% 18%, rgba(124, 92, 255, 0.20), transparent 62%),
+      radial-gradient(900px 700px at 15% 88%, rgba(34, 211, 238, 0.13), transparent 58%),
+      linear-gradient(180deg, #0a0f1e 0%, #0b1020 52%, #080c17 100%);
+    background-color: var(--bg);
+  }
+
+  /* subtle dot grid */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1.6px);
+    background-size: 26px 26px;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  #stage {
+    position: fixed;
+    inset: 0;
+    display: block;
+    z-index: 2;
+    touch-action: none;
+    cursor: grab;
+  }
+  #stage.grabbing { cursor: grabbing; }
+
+  .vignette {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    background: radial-gradient(120% 90% at 50% 42%, transparent 55%, rgba(0, 0, 0, 0.42) 100%);
+  }
+
+  /* ---------- brand ---------- */
+  .brand {
+    position: fixed;
+    top: 14px;
+    left: 14px;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px 10px 12px;
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 16px;
+    backdrop-filter: blur(18px) saturate(1.3);
+    -webkit-backdrop-filter: blur(18px) saturate(1.3);
+    box-shadow: var(--shadow-lg);
+    user-select: none;
+  }
+  .brand h1 {
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 0.2px;
+    background: linear-gradient(135deg, #ffffff 20%, #b9b0f5 80%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    line-height: 1.2;
+  }
+  .brand p {
+    font-size: 10.5px;
+    color: var(--muted);
+    letter-spacing: 0.4px;
+    margin-top: 1px;
+  }
+  .brand-dot {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    background: var(--accent-grad);
+    box-shadow: 0 0 18px rgba(124, 92, 255, 0.55), inset 0 1px 2px rgba(255, 255, 255, 0.35);
+    flex-shrink: 0;
+    position: relative;
+  }
+  .brand-dot::after {
+    content: "";
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: #ffffff;
+    box-shadow: 0 0 10px 2px rgba(255, 255, 255, 0.7);
+  }
+
+  /* ---------- control panel ---------- */
+  .panel {
+    position: fixed;
+    top: 14px;
+    right: 14px;
+    z-index: 10;
+    width: 312px;
+    max-width: calc(100vw - 28px);
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius);
+    backdrop-filter: blur(22px) saturate(1.35);
+    -webkit-backdrop-filter: blur(22px) saturate(1.35);
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
+    user-select: none;
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 12px 12px 16px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    cursor: pointer;
+  }
+  .panel-head .panel-title {
+    flex: 1;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+  }
+  .panel-head .panel-sub {
+    font-size: 10.5px;
+    color: var(--muted);
+    margin-top: 1px;
+    font-weight: 500;
+  }
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s, transform 0.25s;
+    flex-shrink: 0;
+  }
+  .icon-btn:hover { background: rgba(255, 255, 255, 0.12); }
+  .icon-btn svg { transition: transform 0.3s ease; }
+  .panel.collapsed .icon-btn svg { transform: rotate(-180deg); }
+
+  .panel-body {
+    max-height: 80vh;
+    overflow-y: auto;
+    transition: max-height 0.35s ease, opacity 0.3s ease;
+    opacity: 1;
+  }
+  .panel.collapsed .panel-body {
+    max-height: 0;
+    opacity: 0;
+    overflow: hidden;
+  }
+
+  .panel-inner { padding: 14px 16px 16px; }
+
+  /* ---------- stats ---------- */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .stat {
+    background: var(--card-bg);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 12px;
+    padding: 8px 6px 7px;
+    text-align: center;
+  }
+  .stat-label {
+    display: block;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1.1px;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 3px;
+  }
+  .stat-value {
+    display: block;
+    font-size: 16px;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    background: linear-gradient(180deg, #ffffff, #c3c9dd);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* ---------- controls ---------- */
+  .control { margin-bottom: 13px; }
+  .control-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 2px;
+  }
+  .control-head label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #c9cddd;
+    letter-spacing: 0.2px;
+  }
+  .control-head .val {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--accent-2);
+    font-variant-numeric: tabular-nums;
+    background: rgba(34, 211, 238, 0.08);
+    border: 1px solid rgba(34, 211, 238, 0.18);
+    padding: 1px 8px;
+    border-radius: 7px;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 26px;
+    background: transparent;
+    cursor: pointer;
+    --fill: 50%;
+  }
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 3px;
+    background-color: rgba(255, 255, 255, 0.10);
+    background-image: linear-gradient(90deg, var(--accent), var(--accent-2));
+    background-repeat: no-repeat;
+    background-size: var(--fill) 100%;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 17px;
+    height: 17px;
+    margin-top: -5.5px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 2px solid #7c5cff;
+    box-shadow: 0 2px 8px rgba(124, 92, 255, 0.55);
+    transition: transform 0.12s ease;
+  }
+  input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.25); }
+  input[type="range"]::-moz-range-track {
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.10);
+  }
+  input[type="range"]::-moz-range-progress {
+    height: 6px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 2px solid #7c5cff;
+    box-shadow: 0 2px 8px rgba(124, 92, 255, 0.55);
+  }
+
+  /* ---------- buttons ---------- */
+  .btn-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .btn {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 11px 10px;
+    border-radius: 12px;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: transform 0.12s ease, box-shadow 0.2s ease, background 0.2s ease, filter 0.2s ease;
+    white-space: nowrap;
+  }
+  .btn:hover { filter: brightness(1.12); }
+  .btn:active { transform: scale(0.96); }
+  .btn:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+
+  .btn.primary {
+    background: var(--accent-grad);
+    color: #0a0e1c;
+    box-shadow: 0 6px 20px rgba(124, 92, 255, 0.45);
+  }
+  .btn.ghost {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.10);
+    color: var(--text);
+  }
+  .btn.ghost:hover { background: rgba(255, 255, 255, 0.11); }
+
+  .footnote {
+    margin-top: 12px;
+    text-align: center;
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.2px;
+  }
+
+  /* ---------- hint ---------- */
+  .hint {
+    position: fixed;
+    left: 14px;
+    bottom: 14px;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 14px;
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 13px;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: var(--shadow-lg);
+    font-size: 11.5px;
+    color: #b7bdce;
+    user-select: none;
+    pointer-events: none;
+  }
+  .hint kbd {
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #fff;
+  }
+
+  /* ---------- mobile ---------- */
+  @media (max-width: 760px) {
+    .brand { top: 10px; left: 10px; padding: 8px 12px 8px 10px; gap: 9px; }
+    .brand-dot { width: 30px; height: 30px; border-radius: 10px; }
+    .brand p { display: none; }
+    .brand h1 { font-size: 13px; }
+
+    .panel {
+      top: auto;
+      bottom: 10px;
+      left: 10px;
+      right: 10px;
+      width: auto;
+      max-width: none;
+      max-height: 66vh;
+      display: flex;
+      flex-direction: column;
+      border-radius: 18px;
+    }
+    .panel-body { max-height: 52vh; }
+    .panel.collapsed .panel-body { max-height: 0; }
+
+    .hint { display: none; }
+
+    .btn { font-size: 12px; padding: 12px 8px; }
+    .stat-value { font-size: 14px; }
+  }
+</style>
+</head>
+<body>
+
+  <canvas id="stage" aria-label="Physics simulation canvas"></canvas>
+  <div class="vignette"></div>
+
+  <header class="brand">
+    <span class="brand-dot"></span>
+    <div>
+      <h1>Splash Lab</h1>
+      <p>Interactive 2D Physics Sandbox</p>
+    </div>
+  </header>
+
+  <aside class="panel" id="panel">
+    <div class="panel-head" id="panelHead">
+      <div style="flex:1;">
+        <div class="panel-title">Controls</div>
+        <div class="panel-sub">Tune the physics in real time</div>
+      </div>
+      <button class="icon-btn" id="panelToggle" aria-label="Collapse panel">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+          <path d="M3.5 6.5 8 11l4.5-4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="panel-body" id="panelBody">
+      <div class="panel-inner">
+
+        <div class="stats">
+          <div class="stat"><span class="stat-label">FPS</span><span class="stat-value" id="statFps">60</span></div>
+          <div class="stat"><span class="stat-label">Balls</span><span class="stat-value" id="statBalls">150</span></div>
+          <div class="stat"><span class="stat-label">Time</span><span class="stat-value" id="statTime">0:00.0</span></div>
+        </div>
+
+        <div class="control">
+          <div class="control-head"><label for="gravitySlider">Gravity</label><span class="val" id="gravityVal">1400 px/s²</span></div>
+          <input type="range" id="gravitySlider" min="0" max="3000" step="50" value="1400" aria-label="Gravity">
+        </div>
+
+        <div class="control">
+          <div class="control-head"><label for="frictionSlider">Air friction</label><span class="val" id="frictionVal">8%</span></div>
+          <input type="range" id="frictionSlider" min="0" max="100" step="1" value="8" aria-label="Air friction">
+        </div>
+
+        <div class="control">
+          <div class="control-head"><label for="restitutionSlider">Restitution</label><span class="val" id="restitutionVal">0.80</span></div>
+          <input type="range" id="restitutionSlider" min="0" max="1" step="0.01" value="0.8" aria-label="Restitution">
+        </div>
+
+        <div class="control">
+          <div class="control-head"><label for="countSlider">Ball count</label><span class="val" id="countVal">150</span></div>
+          <input type="range" id="countSlider" min="10" max="300" step="5" value="150" aria-label="Ball count">
+        </div>
+
+        <div class="btn-row">
+          <button id="pauseBtn" class="btn primary" aria-label="Pause simulation">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" style="flex-shrink:0"><rect x="1.5" y="1" width="3.2" height="10" rx="1.1"/><rect x="7.3" y="1" width="3.2" height="10" rx="1.1"/></svg>
+            <span>Pause</span>
+          </button>
+          <button id="resetBtn" class="btn ghost" aria-label="Reset simulation">Reset</button>
+          <button id="addBtn" class="btn ghost" aria-label="Add 50 balls">+ 50</button>
+        </div>
+
+        <p class="footnote">Fixed timestep · Spatial grid · Multitouch</p>
+      </div>
+    </div>
+  </aside>
+
+  <div class="hint">
+    <span>Drag &amp; throw the balls</span>
+    <kbd>Space</kbd>
+    <span>pause / resume</span>
+  </div>
+
+<script>
+'use strict';
+
+/* ==========================================================================
+   Splash Lab — 2D Physics Sandbox
+   Sections:
+     1. Configuration & state
+     2. Canvas setup
+     3. Spawning
+     4. Pointer input (mouse + touch)
+     5. Spatial grid
+     6. Physics step
+     7. Rendering
+     8. UI wiring
+     9. Main loop
+   ========================================================================== */
+
+/* ---------------- 1. Config & state ---------------- */
+
+const CONFIG = {
+  FIXED_DT: 1 / 120,        // fixed physics timestep (seconds)
+  MAX_FRAME_STEPS: 8,       // safety cap for a single frame
+  MAX_SPEED: 6000,          // px/s ceiling (throws & collisions)
+  GRID_CELL: 72,            // spatial grid cell size (>= 2 * max radius)
+  MAX_BALLS: 300,
+  WALL_POTION: 0.95,        // tangential damping on wall hits
+};
+
+const PALETTE = [
+  ['#ff8d8d', '#ff4d6d'], ['#ffe08a', '#ffb020'], ['#8ef2fd', '#22b8e0'],
+  ['#ffc1f0', '#f062d0'], ['#7cf5c8', '#0fbb7b'], ['#9cc8ff', '#3b6ef5'],
+  ['#e6b2ff', '#8b3cf0'], ['#ffc48a', '#ff7a1a'], ['#d7e3ff', '#8fa3d9'],
+  ['#a6f78a', '#2fbf3f'], ['#ff9fb0', '#e0395e'], ['#8ae0d2', '#0e9f8c'],
+];
+
+const config = {
+  gravity: 1400,            // px/s^2
+  friction: 0.08,           // linear damping coefficient (per second)
+  restitution: 0.80,        // bounce energy retained (0..1)
+};
+
+let balls = [];
+let nextId = 1;
+let paused = false;
+let simTime = 0;
+let fpsSmoothed = 60;
+let lastStatsUpdate = 0;
+const activePointers = new Map(); // pointerId -> pointer record
+
+/* ---------------- 2. Canvas setup ---------------- */
+
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
+
+const view = { w: 0, h: 0, dpr: 1 };
+
+function resize() {
+  view.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  view.w = window.innerWidth;
+  view.h = window.innerHeight;
+  canvas.width = Math.round(view.w * view.dpr);
+  canvas.height = Math.round(view.h * view.dpr);
+  canvas.style.width = view.w + 'px';
+  canvas.style.height = view.h + 'px';
+  // keep balls inside bounds
+  for (const b of balls) {
+    b.x = Math.min(Math.max(b.x, b.r), Math.max(b.r, view.w - b.r));
+    b.y = Math.min(Math.max(b.y, b.r), Math.max(b.r, view.h - b.r));
+  }
+}
+window.addEventListener('resize', resize);
+
+/* ---------------- 3. Spawning ---------------- */
+
+const rand = (a, b) => a + Math.random() * (b - a);
+
+function createBall(x, y, r) {
+  const [light, dark] = PALETTE[(Math.random() * PALETTE.length) | 0];
+  const radius = r || rand(10, 26);
+  return {
+    id: nextId++,
+    x, y,
+    r: radius,
+    vx: rand(-160, 160),
+    vy: rand(-240, 40),
+    light, dark,
+    grabbedBy: null,
+  };
+}
+
+function randomSpawnPosition(r, attempts) {
+  const margin = r + 6;
+  const maxX = Math.max(margin + 1, view.w - margin);
+  const maxY = Math.max(margin + 1, view.h - margin);
+  for (let i = 0; i < (attempts || 14); i++) {
+    const x = rand(margin, maxX);
+    const y = rand(margin, maxY);
+    let clear = true;
+    for (const b of balls) {
+      const dx = b.x - x, dy = b.y - y;
+      if (dx * dx + dy * dy < (b.r + r + 6) * (b.r + r + 6)) { clear = false; break; }
+    }
+    if (clear) return { x, y };
+  }
+  return { x: rand(margin, maxX), y: rand(margin, maxY) };
+}
+
+function spawnBall() {
+  const r = rand(10, 26);
+  const pos = randomSpawnPosition(r);
+  balls.push(createBall(pos.x, pos.y, r));
+}
+
+function initBalls(count) {
+  balls = [];
+  const clamped = Math.min(Math.max(count, 1), CONFIG.MAX_BALLS);
+  for (let i = 0; i < clamped; i++) spawnBall();
+  simTime = 0;
+}
+
+function reconcileBalls(target) {
+  const current = balls.length;
+  if (current === target) return;
+  if (current > target) {
+    const excess = current - target;
+    const shuffled = [...balls].sort(() => Math.random() - 0.5);
+    const nonGrabbed = shuffled.filter(b => b.grabbedBy === null);
+    const grabbed = shuffled.filter(b => b.grabbedBy !== null);
+    const doomed = new Set();
+    for (const b of nonGrabbed.slice(0, excess)) doomed.add(b.id);
+    for (const b of grabbed.slice(0, Math.max(0, excess - doomed.size))) doomed.add(b.id);
+    balls = balls.filter(b => {
+      if (doomed.has(b.id)) {
+        if (b.grabbedBy !== null) {
+          const p = activePointers.get(b.grabbedBy);
+          if (p) p.ball = null;
+        }
+        return false;
+      }
+      return true;
+    });
+  } else {
+    for (let i = 0; i < target - current; i++) spawnBall();
+  }
+}
+
+/* ---------------- 4. Pointer input ---------------- */
+
+const MAX_SPEED = CONFIG.MAX_SPEED;
+let grabbingCount = 0;
+
+function pointerPos(e) {
+  return { x: e.clientX, y: e.clientY };
+}
+
+function clampSpeed(vx, vy) {
+  const s = Math.hypot(vx, vy);
+  if (s > MAX_SPEED) {
+    const k = MAX_SPEED / s;
+    return { vx: vx * k, vy: vy * k };
+  }
+  return { vx, vy };
+}
+
+function hitTest(x, y) {
+  // topmost first
+  for (let i = balls.length - 1; i >= 0; i--) {
+    const b = balls[i];
+    const dx = x - b.x, dy = y - b.y;
+    const pad = b.r + 8;
+    if (dx * dx + dy * dy <= pad * pad) return b;
+  }
+  return null;
+}
+
+canvas.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  const p = pointerPos(e);
+  let rec = activePointers.get(e.pointerId);
+  if (!rec) {
+    rec = { id: e.pointerId, x: p.x, y: p.y, vx: 0, vy: 0, lastT: performance.now(), ball: null };
+    activePointers.set(e.pointerId, rec);
+  }
+  rec.x = p.x; rec.y = p.y;
+  rec.vx = 0; rec.vy = 0;
+  rec.lastT = performance.now();
+
+  const ball = hitTest(p.x, p.y);
+  if (ball) {
+    // grab ball
+    const idx = balls.indexOf(ball);
+    balls.splice(idx, 1);
+    balls.push(ball); // bring to front
+    ball.grabbedBy = e.pointerId;
+    rec.ball = ball;
+    grabbingCount++;
+    canvas.classList.add('grabbing');
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* noop */ }
+  }
+  // begin stroke: record drag origin even if no ball hit
+  rec.y = p.y; rec.x = p.x;
+}, { passive: false });
+
+canvas.addEventListener('pointermove', e => {
+  const rec = activePointers.get(e.pointerId);
+  if (!rec) return;
+  e.preventDefault();
+  const p = pointerPos(e);
+  const now = performance.now();
+  const dt = (now - rec.lastT) / 1000;
+
+  if (dt > 0.004 && dt < 0.2) {
+    const rawVx = (p.x - rec.x) / dt;
+    const rawVy = (p.y - rec.y) / dt;
+    const inst = clampSpeed(rawVx, rawVy);
+    rec.vx = rec.vx * 0.4 + inst.vx * 0.6;
+    rec.vy = rec.vy * 0.4 + inst.vy * 0.6;
+    rec.lastT = now;
+  }
+
+  rec.x = p.x; rec.y = p.y;
+  if (rec.ball) {
+    const b = rec.ball;
+    b.x = Math.min(Math.max(p.x, b.r), Math.max(b.r, view.w - b.r));
+    b.y = Math.min(Math.max(p.y, b.r), Math.max(b.r, view.h - b.r));
+    b.vx = rec.vx;
+    b.vy = rec.vy;
+  }
+}, { passive: false });
+
+function releasePointer(e) {
+  const rec = activePointers.get(e.pointerId);
+  if (!rec) return;
+  if (rec.ball) {
+    const b = rec.ball;
+    const { vx, vy } = clampSpeed(rec.vx, rec.vy);
+    b.vx = vx;
+    b.vy = vy;
+    b.grabbedBy = null;
+    rec.ball = null;
+    grabbingCount = Math.max(0, grabbingCount - 1);
+  }
+  activePointers.delete(e.pointerId);
+  if (grabbingCount <= 0) canvas.classList.remove('grabbing');
+}
+
+canvas.addEventListener('pointerup', releasePointer);
+canvas.addEventListener('pointercancel', releasePointer);
+canvas.addEventListener('lostpointercapture', releasePointer);
+window.addEventListener('blur', () => {
+  for (const rec of activePointers.values()) {
+    if (rec.ball) { rec.ball.grabbedBy = null; rec.ball.vx = 0; rec.ball.vy = 0; rec.ball = null; }
+  }
+  activePointers.clear();
+  grabbingCount = 0;
+  canvas.classList.remove('grabbing');
+});
+
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------------- 5. Spatial grid ---------------- */
+
+const CELL = CONFIG.GRID_CELL;
+let grid = new Map();
+
+function rebuildGrid() {
+  grid.clear();
+  for (const b of balls) {
+    const cx = Math.floor(b.x / CELL);
+    const cy = Math.floor(b.y / CELL);
+    const key = cx + ',' + cy;
+    let arr = grid.get(key);
+    if (!arr) { arr = []; grid.set(key, arr); }
+    arr.push(b);
+  }
+}
+
+function iteratePairs(a, fn) {
+  const cx = Math.floor(a.x / CELL);
+  const cy = Math.floor(a.y / CELL);
+  for (let gx = cx - 1; gx <= cx + 1; gx++) {
+    for (let gy = cy - 1; gy <= cy + 1; gy++) {
+      const arr = grid.get(gx + ',' + gy);
+      if (!arr) continue;
+      for (const b of arr) {
+        if (b.id <= a.id) continue; // process each pair once
+        fn(a, b);
+      }
+    }
+  }
+}
+
+/* ---------------- 6. Physics ---------------- */
+
+const massOf = b => b.r * b.r;
+
+function resolvePair(a, b) {
+  let dx = b.x - a.x, dy = b.y - a.y;
+  const rs = a.r + b.r;
+  const d2 = dx * dx + dy * dy;
+  if (d2 >= rs * rs) return;
+
+  let d = Math.sqrt(d2);
+  let nx, ny;
+  if (d < 0.001) {
+    // perfectly overlapping: push apart along arbitrary axis
+    nx = Math.random() < 0.5 ? 1 : -1; ny = 0;
+    d = 0.001;
+  } else {
+    nx = dx / d; ny = dy / d;
+  }
+
+  const overlap = rs - d;
+  const imA = a.grabbedBy !== null ? 0 : 1 / massOf(a);
+  const imB = b.grabbedBy !== null ? 0 : 1 / massOf(b);
+  const sumIm = imA + imB;
+  if (sumIm === 0) return; // both grabbed
+
+  // positional correction (weighted by inverse mass)
+  a.x -= nx * overlap * (imA / sumIm);
+  a.y -= ny * overlap * (imA / sumIm);
+  b.x += nx * overlap * (imB / sumIm);
+  b.y += ny * overlap * (imB / sumIm);
+
+  // resolve velocity
+  const relVx = b.vx - a.vx;
+  const relVy = b.vy - a.vy;
+  const vn = relVx * nx + relVy * ny;
+  if (vn >= 0) return; // separating
+
+  const j = -(1 + config.restitution) * vn / sumIm;
+  a.vx -= j * imA * nx;
+  a.vy -= j * imA * ny;
+  b.vx += j * imB * nx;
+  b.vy += j * imB * ny;
+}
+
+function stepPhysics(dt) {
+  const w = view.w, h = view.h;
+  const rest = config.restitution;
+  const damp = Math.max(0, 1 - config.friction * dt);
+
+  for (const b of balls) {
+    if (b.grabbedBy !== null) {
+      const rec = activePointers.get(b.grabbedBy);
+      if (rec) {
+        b.x = rec.x; b.y = rec.y;
+        b.vx = rec.vx; b.vy = rec.vy;
+      }
+      continue;
+    }
+
+    b.vy += config.gravity * dt;
+    b.vx *= damp;
+    b.vy *= damp;
+
+    // safety clamp on speed
+    const spd = Math.hypot(b.vx, b.vy);
+    if (spd > MAX_SPEED) {
+      const k = MAX_SPEED / spd;
+      b.vx *= k; b.vy *= k;
+    }
+
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+
+    // container boundaries
+    if (b.x - b.r < 0) {
+      b.x = b.r;
+      if (b.vx < 0) { b.vx = -b.vx * rest; b.vy *= CONFIG.WALL_POTION; }
+    } else if (b.x + b.r > w) {
+      b.x = w - b.r;
+      if (b.vx > 0) { b.vx = -b.vx * rest; b.vy *= CONFIG.WALL_POTION; }
+    }
+    if (b.y - b.r < 0) {
+      b.y = b.r;
+      if (b.vy < 0) { b.vy = -b.vy * rest; b.vx *= CONFIG.WALL_POTION; }
+    } else if (b.y + b.r > h) {
+      b.y = h - b.r;
+      if (b.vy > 0) { b.vy = -b.vy * rest; b.vx *= CONFIG.WALL_POTION; }
+    }
+  }
+
+  rebuildGrid();
+  const check = (a, b) => resolvePair(a, b);
+  for (const b of balls) iteratePairs(b, check);
+}
+
+/* ---------------- 7. Rendering ---------------- */
+
+const TAU = Math.PI * 2;
+
+function drawBall(b) {
+  const grabbed = b.grabbedBy !== null;
+  const r = grabbed ? b.r * 1.12 : b.r;
+  const x = b.x, y = b.y;
+
+  const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.38, r * 0.1, x, y, r);
+  g.addColorStop(0, b.light);
+  g.addColorStop(1, b.dark);
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.fillStyle = g;
+  ctx.fill();
+
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(8,12,24,0.45)';
+  ctx.stroke();
+
+  // specular highlight
+  ctx.beginPath();
+  ctx.arc(x - r * 0.36, y - r * 0.4, r * 0.26, 0, TAU);
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.fill();
+
+  if (grabbed) {
+    ctx.beginPath();
+    ctx.arc(x, y, r + 4.5, 0, TAU);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(124,92,255,0.85)';
+    ctx.stroke();
+  }
+}
+
+function drawFrame() {
+  const { w, h } = view;
+  const m = 9;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(m, m, w - m * 2, h - m * 2, 16);
+  else ctx.rect(m, m, w - m * 2, h - m * 2);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(255,255,255,0.09)';
+  ctx.stroke();
+}
+
+function render() {
+  ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+  ctx.clearRect(0, 0, view.w, view.h);
+  drawFrame();
+  for (const b of balls) drawBall(b);
+}
+
+/* ---------------- 8. UI wiring ---------------- */
+
+const statFps = document.getElementById('statFps');
+const statBalls = document.getElementById('statBalls');
+const statTime = document.getElementById('statTime');
+
+function formatTime(t) {
+  const tenths = Math.floor(t * 10) / 10; // round down to tenths to avoid "60.0" overflow
+  const m = Math.floor(tenths / 60);
+  const s = (tenths - m * 60).toFixed(1);
+  return m + ':' + s.padStart(4, '0');
+}
+
+function updateStats() {
+  statFps.textContent = String(Math.round(fpsSmoothed));
+  statBalls.textContent = String(balls.length);
+  statTime.textContent = formatTime(simTime);
+}
+
+function setSliderFill(input) {
+  const min = +input.min, max = +input.max, v = +input.value;
+  input.style.setProperty('--fill', ((v - min) / (max - min) * 100) + '%');
+}
+
+function bindSlider(inputId, valId, fmt, apply) {
+  const input = document.getElementById(inputId);
+  const val = document.getElementById(valId);
+  const refresh = () => {
+    setSliderFill(input);
+    val.textContent = fmt(+input.value);
+  };
+  input.addEventListener('input', () => {
+    refresh();
+    apply(+input.value);
+  });
+  refresh();
+  return {
+    input,
+    get value() { return +input.value; },
+    set(v) { input.value = String(v); refresh(); apply(+input.value); },
+  };
+}
+
+const gravitySlider = bindSlider(
+  'gravitySlider', 'gravityVal',
+  v => v + ' px/s²',
+  v => { config.gravity = v; }
+);
+
+const frictionSlider = bindSlider(
+  'frictionSlider', 'frictionVal',
+  v => v + '%',
+  v => { config.friction = v / 100; }
+);
+
+const restitutionSlider = bindSlider(
+  'restitutionSlider', 'restitutionVal',
+  v => v.toFixed(2),
+  v => { config.restitution = v; }
+);
+
+const countSlider = bindSlider(
+  'countSlider', 'countVal',
+  v => String(v),
+  v => { reconcileBalls(v); }
+);
+
+/* ---------------- Buttons ---------------- */
+
+const pauseBtn = document.getElementById('pauseBtn');
+const resetBtn = document.getElementById('resetBtn');
+const addBtn = document.getElementById('addBtn');
+
+function renderPauseButton() {
+  if (paused) {
+    pauseBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" style="flex-shrink:0"><path d="M2 1.4v9.2c0 .9 1 1.5 1.8 1L11 6.5c.7-.4.7-1.4 0-1.8L3.8.4C3 .1 2 .4 2 1.4z"/></svg><span>Resume</span>';
+    pauseBtn.setAttribute('aria-label', 'Resume simulation');
+  } else {
+    pauseBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" style="flex-shrink:0"><rect x="1.5" y="1" width="3.2" height="10" rx="1.1"/><rect x="7.3" y="1" width="3.2" height="10" rx="1.1"/></svg><span>Pause</span>';
+    pauseBtn.setAttribute('aria-label', 'Pause simulation');
+  }
+}
+
+function togglePause() {
+  paused = !paused;
+  renderPauseButton();
+}
+
+pauseBtn.addEventListener('click', togglePause);
+
+resetBtn.addEventListener('click', () => {
+  simTime = 0;
+  initBalls(countSlider.value);
+});
+
+addBtn.addEventListener('click', () => {
+  const target = Math.min(CONFIG.MAX_BALLS, balls.length + 50);
+  countSlider.set(target);
+});
+
+/* ---------------- Panel collapse ---------------- */
+
+const panel = document.getElementById('panel');
+const panelToggle = document.getElementById('panelToggle');
+const panelHead = document.getElementById('panelHead');
+
+function togglePanel() { panel.classList.toggle('collapsed'); }
+panelToggle.addEventListener('click', ev => { ev.stopPropagation(); togglePanel(); });
+panelHead.addEventListener('click', () => togglePanel());
+
+if (window.matchMedia('(max-width: 760px)').matches) panel.classList.add('collapsed');
+
+// touch-friendly hint text on coarse pointers (kept hidden on small screens)
+if (window.matchMedia('(pointer: coarse)').matches) {
+  const hint = document.querySelector('.hint');
+  if (hint) hint.innerHTML = '<span>Drag the balls &mdash; release to throw</span>';
+}
+
+/* ---------------- Keyboard ---------------- */
+
+window.addEventListener('keydown', e => {
+  if (e.code !== 'Space') return;
+  const tag = (document.activeElement && document.activeElement.tagName) || '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON') return;
+  e.preventDefault();
+  togglePause();
+});
+
+/* ---------------- 9. Main loop ---------------- */
+
+let accumulator = 0;
+let lastNow = performance.now();
+
+function frame(now) {
+  requestAnimationFrame(frame);
+
+  let dt = (now - lastNow) / 1000;
+  lastNow = now;
+  if (dt <= 0) { render(); return; }
+  dt = Math.min(dt, 0.1); // clamp hitches
+
+  fpsSmoothed = fpsSmoothed * 0.92 + (1 / dt) * 0.08;
+
+  if (!paused) {
+    accumulator += dt;
+    let steps = 0;
+    while (accumulator >= CONFIG.FIXED_DT && steps < CONFIG.MAX_FRAME_STEPS) {
+      stepPhysics(CONFIG.FIXED_DT);
+      simTime += CONFIG.FIXED_DT;
+      accumulator -= CONFIG.FIXED_DT;
+      steps++;
+    }
+    if (steps === CONFIG.MAX_FRAME_STEPS) accumulator = 0; // never spiral
+  }
+
+  render();
+
+  if (now - lastStatsUpdate > 200) {
+    updateStats();
+    lastStatsUpdate = now;
+  }
+}
+
+/* ---------------- Boot ---------------- */
+
+resize();
+initBalls(countSlider.value);
+renderPauseButton();
+requestAnimationFrame(frame);
+
+</script>
+</body>
+</html>

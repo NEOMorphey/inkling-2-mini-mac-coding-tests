@@ -1,0 +1,38 @@
+
+
+Kubik:
+Splash
+Build · unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_M · 47m 0s · 35.9 tok/s
+Build · unsloth/Inkling-2-Mini-GGUF:UD-IQ3_XXS · 56m 22s · 84.8 tok/s - Mac M5Pro 24Gb - small context were few compactions
+
+GPT-6.2-Astra high fast   Worked for 6m 30s • 10:07
+Token usage so far: total=34 190 input=17 494 (+ 378 880 cached) output=16 696 (reasoning 2 543)
+
+Opus High
+✻ Cooked for 8m 54s · done 10:09 AM  - 2.5$
+
+codex -   Worked for 1h 20m 39s • 12:17 unsloth/Inkling-2-Mini-GGUF - not usable
+
+Phys
+Build · unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_M · 40m 30s · 38.1 tok/s
+Build · unsloth/Inkling-2-Mini-GGUF:UD-IQ3_XXS · 9m 45s · 89.7 tok/s - Mac M5Pro 24Gb
+
+GPT-6.2-Astra high fast   Worked for 4m 56s • 10:31
+Token usage so far: total=31 206 input=16 791 (+ 333 952 cached) output=14 415 (reasoning 1 949)
+
+Opus High
+✻ Crunched for 9m 53s · done 10:36 AM 2.2$
+
+Waterfall
+
+Build · unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_M · 1h 35m · 33.9 tok/s
+
+
+Opus High
+✻ Churned for 43m 59s · done 11:01 PM - 7.8$
+  ⎿  Referenced file index.html
+
+
+GPT-6.2-Astra high fast - Worked for 15m 45s • Dec 1 at 22:28 - 75 5hour limit
+Token usage so far: total=103 527 input=48 548 (+ 2 416 128 cached) output=54 979 (reasoning 9 719)
+
